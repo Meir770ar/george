@@ -385,7 +385,8 @@ const LANGUAGES: [string, string][] = [
   ["zh", "中文"],
 ];
 
-function ModelRow({ id }: { id: string }) {
+/** `recommended`: the one to get first, marked so. */
+function ModelRow({ id, recommended = false }: { id: string; recommended?: boolean }) {
   const model = useStore((s) => s.machine?.models.find((m) => m.id === id));
   const chosen = useStore((s) => s.settings.sttModel === id);
   const setSetting = useStore((s) => s.setSetting);
@@ -413,7 +414,10 @@ function ModelRow({ id }: { id: string }) {
       <button className="model-pick" disabled={!model.downloaded} onClick={() => setSetting("sttModel", id)}>
         <span className="choice-radio">{chosen && model.downloaded && <IconCheck size={13} />}</span>
         <span className="choice-text">
-          <span className="choice-title">{model.name}</span>
+          <span className="choice-title">
+            {model.name}
+            {recommended && !model.downloaded && <Badge ok>Recommended</Badge>}
+          </span>
           <span className="choice-note">{model.note}</span>
         </span>
       </button>
@@ -439,7 +443,7 @@ function ModelRow({ id }: { id: string }) {
             </button>
           </>
         ) : (
-          <button className="btn small" disabled={another} title={another ? "Another model is downloading" : undefined} onClick={() => void download()}>
+          <button className={"btn small" + (recommended ? " primary" : "")} disabled={another} title={another ? "Another model is downloading" : undefined} onClick={() => void download()}>
             <IconDownload size={14} /> {mb(model.bytes)}
           </button>
         )}
@@ -522,9 +526,14 @@ export function ListenPanel({ few = false }: { few?: boolean }) {
                   <IconCheck size={14} /> whisper.cpp is installed
                 </div>
               )}
+              {few && !machine?.models.some((m) => m.downloaded && FIRST_MODELS.includes(m.id)) && (
+                <div className="hint">
+                  Download the recommended model to talk to George. It turns your voice into text right here on this {COMPUTER}, so nothing you say is sent anywhere.
+                </div>
+              )}
               <div className="models">
                 {(machine?.models ?? []).filter((m) => !few || FIRST_MODELS.includes(m.id)).map((m) => (
-                  <ModelRow key={m.id} id={m.id} />
+                  <ModelRow key={m.id} id={m.id} recommended={few && m.id === settings.sttModel} />
                 ))}
               </div>
             </>

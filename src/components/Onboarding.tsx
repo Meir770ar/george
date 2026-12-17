@@ -225,13 +225,12 @@ export function Onboarding() {
       const st = useStore.getState();
       const here = installedHarnesses(m);
       if (here.length && !here.includes(st.settings.harness)) st.setSetting("harness", here[0]);
+      // Listening here on the computer, and "Hey George", unless changed: Whisper is
+      // recommended, and downloaded on the Listening step.
       const ready = m.models.find((x) => x.downloaded && FIRST_MODELS.includes(x.id));
-      if (m.whisper_server && ready) {
-        st.setSetting("stt", "local");
-        st.setSetting("sttModel", ready.id);
-      }
-      if (m.language === "he") st.setSetting("sttModel", ready?.id ?? "hebrew");
-      else if (!ready) st.setSetting("sttModel", "turbo");
+      st.setSetting("stt", "local");
+      st.setSetting("handsFree", true);
+      st.setSetting("sttModel", ready?.id ?? (m.language === "he" ? "hebrew" : "turbo"));
     });
   }, []);
   useEffect(() => void page.current?.scrollTo(0, 0), [step]);
