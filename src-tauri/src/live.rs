@@ -621,8 +621,10 @@ enum Line {
     Key(String),
     Wait(u64),
     /// Something to show the user: its kind, where, its colour and any words.
-    Draw { kind: &'static str, points: Vec<(f64, f64)>, color: String, text: String },
+    Draw { kind: &'static str, points: Vec<(f64, f64)>, style: Box<ink::Style>, text: String },
     Erase,
+    /// Take back the last few drawings.
+    Undo(usize),
     Cut((f64, f64), (f64, f64)),
     Confirm { at: Option<(f64, f64)>, what: String },
     Done(String),
@@ -661,15 +663,14 @@ fn read_line(line: &str) -> Line {
             let (at, what) = rest.split_once(char::is_whitespace).unwrap_or((rest, ""));
             pair(at).map_or_else(unknown, |at| Line::Confirm { at: Some(at), what: what.trim().into() })
         }
-        "erase" | "clear" => Line::Erase,
+        "erase" | "clear" => match rest.split_once(' ').unwrap_or((rest, "1")) {
+            ("" | "all", _) => Line::Erase,
+            ("last", many) => many.trim().parse().map_or_else(|_| unknown(), |n: usize| Line::Undo(n.max(1))),
+            _ => unknown(),
+        },
         "cut" => corners(rest).map_or_else(unknown, |(a, b)| Line::Cut(a, b)),
-        "note" => {
-            let (at, text) = rest.split_once(char::is_whitespace).unwrap_or((rest, ""));
-            match pair(at) {
-                Some(at) if !text.trim().is_empty() => Line::Draw { kind: "note", points: vec![at], color: String::new(), text: text.trim().into() },
-                _ => unknown(),
-            }
-        }
+        "note" => lettering("note", rest).unwrap_or_else(unknown),
+        "label" => lettering("label", rest).unwrap_or_else(unknown),
         "done" => Line::Done(rest.into()),
         "agent" => Line::Agent(rest.into()),
         _ => drawing(word, rest).unwrap_or_else(unknown),
@@ -700,7 +701,7 @@ const COMMANDS: &[&str] = &[
     "open", "tab", "click", "double", "right", "long", "move", "drag", "scroll", "text", "key", "wait", "confirm", "erase", "clear", "cut", "note", "done", "agent",
 ];
 /// Those that also begin an ordinary sentence: "Right, the menu is open."
-const ALSO_WORDS: &[&str] = &["tab", "right", "long", "wait", "clear", "note", "box", "circle", "line", "marker", "pen", "arrow"];
+const ALSO_WORDS: &[&str] = &["tab", "right", "long", "wait", "clear", "note", "box", "circle", "line", "marker", "pen", "arrow", "label", "path", "poly"];
 
 impl Reader {
     /// Something is begun that the next line, or the end, decides.
@@ -838,16 +839,45 @@ fn corners(text: &str) -> Option<((f64, f64), (f64, f64))> {
     points.next().is_none().then(|| ((a.0.min(b.0), a.1.min(b.1)), (a.0.max(b.0), a.1.max(b.1))))
 }
 
-/// `box 10,10 90,40 red`: a kind of drawing, its points, and a colour if one is said.
+/// `note 10,20 size=18 Press here`: where, how it looks, and then the words.
+fn lettering(kind: &'static str, rest: &str) -> Option<Line> {
+    let (at, mut words) = rest.split_once(char::is_whitespace)?;
+    let mut style = ink::Style::default();
+    words = words.trim();
+    while let Some((word, more)) = words.split_once(char::is_whitespace) {
+        if !style.take(word, false) {
+            break;
+        }
+        words = more.trim_start();
+    }
+    let text = words.replace("\\n", "\n");
+    (!text.is_empty()).then_some(Line::Draw { kind, points: vec![pair(at)?], style: Box::new(style), text })
+}
+
+/// `box 10,10 90,40 red size=8 dashed`: a kind of drawing, its points, and how it looks.
+/// A path has an outline in place of points, as SVG writes them.
 fn drawing(word: &str, rest: &str) -> Option<Line> {
-    let &(kind, least, most) = ink::KINDS.iter().find(|(kind, ..)| *kind == word && *kind != "note")?;
-    let mut words: Vec<&str> = rest.split_whitespace().collect();
-    let color = match words.last() {
-        Some(last) if ink::COLORS.contains(&last.to_lowercase().as_str()) => words.pop().unwrap_or_default().to_lowercase(),
-        _ => String::new(),
-    };
-    let points: Vec<(f64, f64)> = words.into_iter().map(pair).collect::<Option<_>>()?;
-    (points.len() >= least && points.len() <= most).then_some(Line::Draw { kind, points, color, text: String::new() })
+    let &(kind, least, most) = ink::KINDS.iter().find(|(kind, ..)| *kind == word && !["note", "label"].contains(kind))?;
+    let (mut style, mut points, mut outline) = (ink::Style::default(), Vec::new(), Vec::new());
+    for word in rest.split_whitespace() {
+        if style.take(word, true) {
+            continue;
+        }
+        if kind == "path" {
+            outline.push(ink::is_outline(word).then_some(word)?);
+        } else {
+            points.push(pair(word)?);
+        }
+    }
+    let text = outline.join(" ");
+    let whole = if kind == "path" { text.starts_with(['M', 'm']) && text.len() < 8_000 } else { points.len() >= least && points.len() <= most };
+    whole.then(|| Line::Draw { kind, points, style: Box::new(style), text })
+}
+
+/// Where an outline begins.
+fn begins(outline: &str) -> Option<(f64, f64)> {
+    let mut numbers = outline[1..].split(|c: char| c.is_whitespace() || c == ',' || c.is_ascii_alphabetic()).filter(|n| !n.is_empty()).map(|n| n.parse().ok());
+    Some((numbers.next()??, numbers.next()??))
 }
 
 /// What a command is called among the steps in the chat.
@@ -863,7 +893,7 @@ fn step_name(line: &Line) -> &'static str {
         Line::Key(_) => "Key",
         Line::Wait(_) => "Wait",
         Line::Draw { .. } => "Draw",
-        Line::Erase => "Erase",
+        Line::Erase | Line::Undo(_) => "Erase",
         Line::Cut(..) => "Cut",
         Line::Confirm { .. } => "Confirm",
         _ => "Step",
@@ -998,11 +1028,19 @@ fn carry_out(app: &AppHandle, line: &Line, picture: &Picture) -> Result<String, 
             }
             local::press_combo(combo).map(|()| combo.clone())
         }
-        Line::Draw { kind, points, color, text } => {
-            let points = points.iter().map(|(x, y)| spot(*x, *y)).collect::<Result<Vec<_>, _>>()?;
-            ink::draw(app, kind, &points, color, text)?;
-            Ok(if text.is_empty() { (*kind).to_string() } else { format!("{kind}: {text}") })
+        Line::Draw { kind, points, style, text } => {
+            // A drawing may run off the edge; a click may not.
+            let place = |x: f64, y: f64| spot(x.clamp(0.0, picture.size.0), y.clamp(0.0, picture.size.1));
+            let (across, down) = (picture.points.0 / picture.size.0, picture.points.1 / picture.size.1);
+            let points = if *kind == "path" { begins(text).into_iter().collect() } else { points.clone() };
+            let points = points.iter().map(|(x, y)| place(*x, *y)).collect::<Result<Vec<_>, _>>()?;
+            ink::draw(app, kind, &points, &style.scaled(down), text, [across, down, picture.origin.0, picture.origin.1])?;
+            Ok(if ["note", "label"].contains(kind) { format!("{kind}: {text}") } else { (*kind).to_string() })
         }
+        Line::Undo(many) => match ink::undo(app, *many) {
+            0 => Err("nothing was drawn".into()),
+            n => Ok(format!("the last {n}")),
+        },
         Line::Erase => Ok(if ink::erase(app) { "the drawings" } else { "nothing was drawn" }.to_string()),
         Line::Cut(from, to) => {
             private_apps()?;
@@ -1084,7 +1122,7 @@ fn carry_out_on_phone(link: &phone::Link, line: &Line, picture: &Picture) -> Res
             std::thread::sleep(Duration::from_millis(*ms));
             Ok(format!("{ms} ms"))
         }
-        Line::Tab(_) | Line::Move(..) | Line::Draw { .. } | Line::Erase | Line::Cut(..) => Err("there's no such command on the phone".into()),
+        Line::Tab(_) | Line::Move(..) | Line::Draw { .. } | Line::Erase | Line::Undo(_) | Line::Cut(..) => Err("there's no such command on the phone".into()),
         Line::Unknown(text) => Err(format!("not a command: {text}")),
         Line::Done(_) | Line::Agent(_) => Ok(String::new()),
     }
@@ -1229,7 +1267,7 @@ impl Run<'_> {
                         Heard::Do(command) => {
                             commands += 1;
                             // Showing something takes nothing from the user's hands.
-                            let shows = matches!(command, Line::Draw { .. } | Line::Erase | Line::Cut(..));
+                            let shows = matches!(command, Line::Draw { .. } | Line::Erase | Line::Undo(_) | Line::Cut(..));
                             if !shows && self.screen.touched_since(began) {
                                 self.news.push("The user took over for a moment, so the rest wasn't done".into());
                                 skipping = true;
@@ -1570,16 +1608,45 @@ mod tests {
         assert_eq!(read_line("confirm key return Send to Dana"), Line::Confirm { at: None, what: "Send to Dana".into() });
         assert_eq!(read_line("click here"), Line::Unknown("click here".into()));
         assert_eq!(read_line("rm -rf"), Line::Unknown("rm -rf".into()));
-        let draw = |kind, points: &[(f64, f64)], color: &str| Line::Draw { kind, points: points.to_vec(), color: color.into(), text: String::new() };
+        let draw = |kind, points: &[(f64, f64)], color: &str| Line::Draw { kind, points: points.to_vec(), style: Box::new(ink::Style { color: color.into(), ..Default::default() }), text: String::new() };
         assert_eq!(read_line("box 10,20 90,40 red"), draw("box", &[(10.0, 20.0), (90.0, 40.0)], "red"));
         assert_eq!(read_line("arrow 10,20 90,40"), draw("arrow", &[(10.0, 20.0), (90.0, 40.0)], ""));
         assert_eq!(read_line("pen 1,2 3,4 5,6 Blue"), draw("pen", &[(1.0, 2.0), (3.0, 4.0), (5.0, 6.0)], "blue"));
-        assert_eq!(read_line("note 5,6 לחץ כאן, red"), Line::Draw { kind: "note", points: vec![(5.0, 6.0)], color: String::new(), text: "לחץ כאן, red".into() });
+        assert_eq!(read_line("note 5,6 לחץ כאן, red"), Line::Draw { kind: "note", points: vec![(5.0, 6.0)], style: Default::default(), text: "לחץ כאן, red".into() });
+        // Any look, in any order.
+        let looks = ink::Style { color: "#ff8800".into(), size: Some(12.0), fill: "soft".into(), opacity: Some(0.5), dashed: true, turn: -15.0, ..Default::default() };
+        assert_eq!(read_line("circle 1,2 30,40 size=12 #FF8800 fill dashed opacity=50 turn=-15"), Line::Draw { kind: "circle", points: vec![(1.0, 2.0), (30.0, 40.0)], style: Box::new(looks), text: String::new() });
+        assert!(matches!(read_line("arrow 1,2 30,5 60,90 both size=20 purple"), Line::Draw { kind: "arrow", points, style, .. } if points.len() == 3 && style.both && style.size == Some(20.0)));
+        assert!(matches!(read_line("label 5,6 size=72 color=pink font=hand weight=bold turn=-8 red means stop\\nnow"), Line::Draw { kind: "label", style, text, .. } if text == "red means stop\nnow" && style.color == "pink" && style.size == Some(72.0)));
+        assert!(matches!(read_line("path M10 20 C 30,40 50,60 70 80 Z fill=#00ff00 edge=none"), Line::Draw { kind: "path", style, text, .. } if text == "M10 20 C 30,40 50,60 70 80 Z" && style.fill == "#00ff00"));
+        assert_eq!(begins("M10 20 C 30,40 50,60 70 80 Z"), Some((10.0, 20.0)));
+        assert_eq!(read_line("erase last 3"), Line::Undo(3));
+        assert_eq!(read_line("erase last"), Line::Undo(1));
+        for no in ["circle 1,2 3,4 size=big", "box 1,2 3,4 sparkly", "path 10 20", "path M1 2 url(x)", "path M1 2 <svg>", "label 5,6", "poly 1,2 3,4", "circle 1,2 3,4 color=url(x)", "erase the board"] {
+            assert_eq!(read_line(no), Line::Unknown(no.into()), "{no}");
+        }
         assert_eq!(read_line("cut 90,40 10,20"), Line::Cut((10.0, 20.0), (90.0, 40.0)));
         assert_eq!(read_line("erase"), Line::Erase);
         for no in ["box 10,20", "circle 1,2 3,4 5,6", "note 5,6", "cut 1,2", "box a b"] {
             assert_eq!(read_line(no), Line::Unknown(no.into()));
         }
+    }
+
+    /// What a reply would draw, for looking at it without a screen:
+    /// `DRAW=reply.txt cargo test -- --ignored --nocapture a_reply_is_drawn`
+    #[test]
+    #[ignore]
+    fn a_reply_is_drawn() {
+        let reply = std::fs::read_to_string(std::env::var("DRAW").unwrap()).unwrap();
+        let mut shapes = Vec::new();
+        for (id, heard) in heard(&reply).into_iter().enumerate() {
+            match heard {
+                Heard::Do(Line::Draw { kind, points, style, text }) => shapes.push(json!({ "id": id, "kind": kind, "points": points, "style": style, "text": text, "map": [1, 1, 0, 0] })),
+                Heard::Do(other) => eprintln!("also: {other:?}"),
+                Heard::Stop(text) => eprintln!("NOT UNDERSTOOD: {text}"),
+            }
+        }
+        println!("SHAPES {}", json!({ "shapes": shapes, "quiet": false }));
     }
 
     /// A whole reply, as the lines that would be carried out and where it would stop.

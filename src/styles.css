@@ -2235,18 +2235,30 @@ html.windows .bar {
   inset: 0;
 }
 .ink-marker {
-  opacity: 0.42;
   transform-box: fill-box;
   transform-origin: left;
   animation: ink-sweep 0.35s ease-out both;
 }
-.ink-stroke path {
+.ink-stroke:not(.still) path:not(.ink-fill) {
   stroke-dasharray: 1;
   animation: ink-draw 0.45s ease-in-out both;
 }
-.ink-stroke .late path {
+.ink-stroke:not(.still) .late path:not(.ink-fill) {
   animation-duration: 0.15s;
   animation-delay: 0.4s;
+}
+.ink-stroke.still path,
+.ink-stroke .ink-fill {
+  animation: fade 0.3s ease-out both;
+}
+.ink-label {
+  position: absolute;
+  width: max-content;
+  line-height: 1.12;
+  letter-spacing: -0.01em;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  animation: pop 0.2s ease-out both;
 }
 .ink-note {
   position: absolute;
@@ -2296,8 +2308,9 @@ html.windows .bar {
 @media (prefers-reduced-motion: reduce) {
   .ink-marker,
   .ink-stroke path,
+  .ink-label,
   .ink-note {
-    animation: none;
+    animation: none !important;
   }
 }
 .cut {

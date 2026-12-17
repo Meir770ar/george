@@ -55,7 +55,8 @@ there's a model tuned for Hebrew.
 ### Show you
 
 “Mark how far away it is, and explain the crater.” Frames, arrows, highlighting and notes go
-over whatever is open, and you can click right through them. He can cut the result out as a
+over whatever is open, in any size and colour, and you can click right through them. Ask for a
+cat in a hat and he'll draw that too. He can cut the result out as a
 picture too.
 
 <img src="docs/drawing.gif" width="400" alt="George highlights a number on a web page, circles a crater on the Moon and adds a note beside it">

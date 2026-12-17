@@ -17,8 +17,8 @@ use tauri::{AppHandle, Emitter, Manager, WebviewUrl, WebviewWindowBuilder};
 use crate::{detect::home_dir, pointer, recorder};
 
 const WINDOW: &str = "ink";
-/// More than this at once is a mess, not an explanation.
-const MOST: usize = 60;
+/// Enough for a picture of some detail. Past this something has gone wrong.
+const MOST: usize = 400;
 
 /// A drawing. Its points are on the screen it's on, from its corner, as the window counts.
 #[derive(Clone, Serialize)]
@@ -26,8 +26,95 @@ struct Shape {
     id: u64,
     kind: &'static str,
     points: Vec<(f64, f64)>,
-    color: String,
+    style: Style,
+    /// The words, or for a path its outline.
     text: String,
+    /// For a path, from its own numbers to the window's: across, down, and the two shifts.
+    map: [f64; 4],
+}
+
+/// How a drawing looks. Whatever isn't said is left to the kind of drawing it is.
+#[derive(Clone, Default, Debug, PartialEq, Serialize)]
+pub struct Style {
+    /// A name or #rrggbb.
+    pub color: String,
+    /// How thick a line is, or how tall words are.
+    pub size: Option<f64>,
+    /// What's inside: a colour, or "soft" for a thin wash of its own.
+    pub fill: String,
+    /// A thin edge around a line, to lift it off what's behind: a colour, or "none".
+    pub edge: String,
+    /// From 0 to 1.
+    pub opacity: Option<f64>,
+    pub dashed: bool,
+    /// Pass smoothly through the points rather than turn at them.
+    pub curved: bool,
+    /// An arrow that points both ways.
+    pub both: bool,
+    /// How round a box's corners are.
+    pub round: Option<f64>,
+    /// Degrees, clockwise, about its middle.
+    pub turn: f64,
+    /// Where words wrap.
+    pub width: Option<f64>,
+    pub font: String,
+    pub weight: String,
+}
+
+/// A colour by name, or #rgb or #rrggbb.
+pub fn color(said: &str) -> Option<String> {
+    let said = said.to_lowercase();
+    let hex = said.strip_prefix('#').is_some_and(|h| (h.len() == 3 || h.len() == 6) && h.chars().all(|c| c.is_ascii_hexdigit()));
+    (hex || COLORS.contains(&said.as_str())).then_some(said)
+}
+
+impl Style {
+    /// Take in one word of a command, if it's about looks. With `bare` a word alone counts
+    /// ("red", "dashed"); among words to be written it has to be "color=red".
+    pub fn take(&mut self, word: &str, bare: bool) -> bool {
+        let number = |v: &str, least: f64, most: f64| v.trim_end_matches(['%', '°']).trim_end_matches("px").parse::<f64>().ok().filter(|n| n.is_finite()).map(|n| n.clamp(least, most));
+        let Some((key, value)) = word.split_once('=') else {
+            if !bare {
+                return false;
+            }
+            match word.to_lowercase().as_str() {
+                "dashed" | "dash" => self.dashed = true,
+                "curved" | "smooth" => self.curved = true,
+                "both" => self.both = true,
+                "fill" | "filled" => self.fill = "soft".into(),
+                other => match color(other) {
+                    Some(name) => self.color = name,
+                    None => return false,
+                },
+            }
+            return true;
+        };
+        match key.to_lowercase().as_str() {
+            "color" | "colour" | "stroke" => color(value).map(|c| self.color = c).is_some(),
+            "size" | "thick" => number(value, 0.5, 600.0).map(|n| self.size = Some(n)).is_some(),
+            "fill" => color(value).or_else(|| ["soft", "none"].contains(&value).then(|| value.replace("none", ""))).map(|c| self.fill = c).is_some(),
+            "edge" => color(value).or_else(|| (value == "none").then(|| value.into())).map(|c| self.edge = c).is_some(),
+            "opacity" => number(value, 0.0, 100.0).map(|n| self.opacity = Some(if n <= 1.0 { n } else { n / 100.0 })).is_some(),
+            "round" => number(value, 0.0, 2000.0).map(|n| self.round = Some(n)).is_some(),
+            "turn" | "rotate" => number(value, -360.0, 360.0).map(|n| self.turn = n).is_some(),
+            "width" => number(value, 20.0, 8000.0).map(|n| self.width = Some(n)).is_some(),
+            "font" => ["sans", "serif", "hand", "mono"].contains(&value).then(|| self.font = value.into()).is_some(),
+            "weight" => ["light", "regular", "bold", "black"].contains(&value).then(|| self.weight = value.into()).is_some(),
+            _ => false,
+        }
+    }
+
+    /// The same look where a unit is this many times as long.
+    pub fn scaled(&self, by: f64) -> Style {
+        let times = |n: Option<f64>| n.map(|n| n * by);
+        Style { size: times(self.size), round: times(self.round), width: times(self.width), ..self.clone() }
+    }
+}
+
+/// Whether this could be a piece of an outline, as SVG writes them: letters for what to do
+/// and numbers for where.
+pub fn is_outline(word: &str) -> bool {
+    !word.is_empty() && word.chars().all(|c| c.is_ascii_digit() || "MLHVCSQTAZmlhvcsqtaz.,-+eE".contains(c))
 }
 
 struct Board {
@@ -42,7 +129,7 @@ static NEXT: AtomicU64 = AtomicU64::new(1);
 static QUIET: AtomicBool = AtomicBool::new(false);
 
 /// What a drawing may be, what it's called in a command, and how many points it takes.
-pub const KINDS: &[(&str, usize, usize)] = &[("box", 2, 2), ("circle", 2, 2), ("arrow", 2, 2), ("line", 2, 2), ("marker", 2, 2), ("pen", 2, 200), ("note", 1, 1)];
+pub const KINDS: &[(&str, usize, usize)] = &[("box", 2, 2), ("circle", 2, 2), ("arrow", 2, 40), ("line", 2, 400), ("marker", 2, 2), ("pen", 2, 400), ("poly", 3, 400), ("path", 0, 0), ("label", 1, 1), ("note", 1, 1)];
 pub const COLORS: &[&str] = &["red", "orange", "yellow", "green", "blue", "purple", "pink", "black", "white"];
 
 fn state() -> Value {
@@ -54,8 +141,9 @@ pub fn count() -> usize {
     BOARD.lock().map_or(0, |b| b.shapes.len())
 }
 
-/// Put a drawing up. `points` are where they are on the desktop, as for a click.
-pub fn draw(app: &AppHandle, kind: &'static str, points: &[(f64, f64)], color: &str, text: &str) -> Result<(), String> {
+/// Put a drawing up. `points` are where they are on the desktop, as for a click, and the
+/// style's sizes are the desktop's too. `map` is how a path's numbers become places there.
+pub fn draw(app: &AppHandle, kind: &'static str, points: &[(f64, f64)], style: &Style, text: &str, map: [f64; 4]) -> Result<(), String> {
     let first = *points.first().ok_or("no place to draw")?;
     let screen = recorder::screen_bounds(first.0, first.1).ok_or("that's on no screen")?;
     ready(app, screen)?;
@@ -72,7 +160,14 @@ pub fn draw(app: &AppHandle, kind: &'static str, points: &[(f64, f64)], color: &
         }
         let points = points.iter().map(|(x, y)| ((x - screen[0]) / scale, (y - screen[1]) / scale)).collect();
         let id = NEXT.fetch_add(1, SeqCst);
-        board.shapes.push(Shape { id, kind, points, color: color.into(), text: text.chars().take(400).collect() });
+        board.shapes.push(Shape {
+            id,
+            kind,
+            points,
+            style: style.scaled(1.0 / scale),
+            text: text.chars().take(8_000).collect(),
+            map: [map[0] / scale, map[1] / scale, (map[2] - screen[0]) / scale, (map[3] - screen[1]) / scale],
+        });
     }
     let window = app.get_webview_window(WINDOW).ok_or("nothing to draw on")?;
     if !window.is_visible().unwrap_or(false) {
@@ -90,6 +185,22 @@ pub fn erase(app: &AppHandle) -> bool {
         let _ = window.hide();
     }
     had > 0
+}
+
+/// Take the last few drawings back. Says how many went.
+pub fn undo(app: &AppHandle, how_many: usize) -> usize {
+    let (went, left) = BOARD.lock().map_or((0, 0), |mut b| {
+        let left = b.shapes.len().saturating_sub(how_many);
+        let went = b.shapes.len() - left;
+        b.shapes.truncate(left);
+        (went, left)
+    });
+    if left == 0 {
+        erase(app);
+    } else {
+        let _ = app.emit_to(WINDOW, "ink:state", state());
+    }
+    went
 }
 
 /// Windows counts the desktop in pixels, and its windows' insides in points.
