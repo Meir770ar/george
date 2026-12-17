@@ -1,6 +1,7 @@
-//! A page George writes, in HTML and CSS, shown in a small window of its own over the
-//! screen: a table, a chart, a little site. Scripts don't run in it. The user can move
-//! it, resize it, close it, and save it as a file to keep.
+//! A page George writes, in HTML, CSS and JavaScript, shown in a small window of its own
+//! over the screen: a table, a chart, a little site. Its scripts run shut in: they can't
+//! reach George, the computer or the internet. The user can move it, resize it, close
+//! it, and save it as a file to keep.
 
 use std::collections::HashMap;
 use std::path::PathBuf;
@@ -191,13 +192,23 @@ fn chrono_like_now() -> String {
     output.ok().map(|o| String::from_utf8_lossy(&o.stdout).trim().to_string()).filter(|s| !s.is_empty()).unwrap_or_else(|| now.to_string())
 }
 
+/// What a page may do: run its own scripts and styles, show its own pictures, and reach
+/// nothing outside itself. Kept in the saved file too, so it's the same in a browser.
+pub const RULES: &str = "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; font-src data:; media-src data: blob:";
+
 /// A whole document, as a browser opens it on its own.
 fn document(html: &str, title: &str) -> String {
-    if html.to_lowercase().contains("<html") {
-        return html.to_string();
+    let rules = format!("<meta http-equiv=\"Content-Security-Policy\" content=\"{RULES}\">");
+    let lower = html.to_lowercase();
+    if lower.contains("<html") {
+        // Its own head comes after the rules: a page can add rules, never take one away.
+        return match lower.find("<head").and_then(|at| lower[at..].find('>').map(|end| at + end + 1)) {
+            Some(at) => format!("{}\n{rules}{}", &html[..at], &html[at..]),
+            None => format!("{rules}\n{html}"),
+        };
     }
     let title = title.replace('&', "&amp;").replace('<', "&lt;");
-    format!("<!doctype html>\n<html>\n<head>\n<meta charset=\"utf-8\">\n<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n<title>{title}</title>\n</head>\n<body>\n{html}\n</body>\n</html>\n")
+    format!("<!doctype html>\n<html>\n<head>\n<meta charset=\"utf-8\">\n{rules}\n<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n<title>{title}</title>\n</head>\n<body>\n{html}\n</body>\n</html>\n")
 }
 
 /// Save the page in this window as a file, and show it where it is.
@@ -233,6 +244,8 @@ mod tests {
         assert_eq!(title_of("<title>Summary</title><h1>Other</h1>"), "Summary");
         assert_eq!(title_of("<p>hi</p>"), "George page");
         assert!(document("<p>x</p>", "A<b").contains("<title>A&lt;b</title>"));
+        let whole = document("<html><head><title>T</title></head><body><script>1</script></body></html>", "T");
+        assert!(whole.find("Content-Security-Policy").unwrap() < whole.find("<title>").unwrap());
         assert!(file_name("Sales: Q1/Q2").starts_with("Sales Q1 Q2 "));
     }
 }

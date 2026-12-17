@@ -13,7 +13,7 @@ label X,Y WORDS    letters straight on the screen, in any size, their top left c
 note X,Y WORDS     a small card with words of yours, its top left corner at X,Y; size=N and color=COLOR (of the card) may come before them
 erase              takes all your drawings off; erase last, or erase last N, takes back only the newest
 cut X1,Y1 X2,Y2    keeps that part of the screen as a picture: it's saved, copied and shown to the user in the chat
-page X1,Y1 X2,Y2 HTML   shows a page you write in HTML and CSS, in a window of its own over that part of the screen: a table, a chart, a summary, a small site. All of the HTML on this one line, with a <style> in it and an <h1> for its title. Scripts don't run in it: draw charts with inline SVG or CSS. The user can move, close and save it
+page X1,Y1 X2,Y2 HTML   shows a page you write in HTML, CSS and JavaScript, in a window of its own over that part of the screen: a table, a chart, a summary, a small site. All of it on this one line, with a <style> in it and an <h1> for its title. Scripts run, but nothing outside the page can be reached: no libraries, fonts, pictures or data from the internet. Draw charts with SVG or canvas, and use script for what moves or answers a click: sorting, tabs, filters. The user can move, close and save it
 wait MS            between two commands in one reply, when the second needs it
 confirm X,Y WHAT   instead of click, for a button that sends, pays, buys, publishes or deletes. WHAT says exactly what will happen, to whom and how much, in the user's language
 confirm key return WHAT   the same, when Return is what sends it

@@ -5,14 +5,18 @@ import { listen } from "@tauri-apps/api/event";
 import { George } from "./George";
 import { IconCheck, IconX } from "./icons";
 
+/** What a page may do: run its own scripts, and reach nothing outside itself. The same
+ *  rules as `page::RULES`, which saved pages keep. */
+const RULES = "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; font-src data:; media-src data: blob:";
+
 /** What every page starts from, so a bare table still reads well. */
-const BASE = `<meta charset="utf-8"><style>
+const BASE = `<meta http-equiv="Content-Security-Policy" content="${RULES}"><meta charset="utf-8"><style>
 html{color-scheme:light}body{margin:0;padding:20px;font:15px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",system-ui,sans-serif;color:#1d1d1f;background:#fff}
 table{border-collapse:collapse}th,td{padding:6px 10px;text-align:start}img,svg{max-width:100%}
 </style>`;
 
 /** A page George wrote, in a window of its own: move it by its bar, save it, close it.
- *  Scripts don't run in it. */
+ *  Its scripts run shut in a frame of no origin, without the network. */
 export function Page() {
   const [page, setPage] = useState<{ html: string; title: string; done: boolean } | null>(null);
   const [saved, setSaved] = useState("");
@@ -57,10 +61,11 @@ export function Page() {
           <IconX size={14} />
         </button>
       </header>
-      {/* No allow-scripts and no allow-same-origin: the page is only looked at. */}
+      {/* Scripts, but no allow-same-origin: the frame can't reach George or its window.
+          While the page is still coming, half a script would only fail: none run yet. */}
       {building && <div className="page-progress" aria-hidden />}
       {page && page.html.trim() ? (
-        <iframe className="page-frame" sandbox="" srcDoc={BASE + page.html} title={page.title} />
+        <iframe className="page-frame" sandbox={building ? "" : "allow-scripts"} srcDoc={BASE + page.html} title={page.title} />
       ) : (
         <div className="page-skeleton" aria-hidden>
           <i style={{ width: "46%", height: 22 }} />
