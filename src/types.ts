@@ -109,8 +109,8 @@ export interface Routine {
 
 export interface Settings {
   onboarded: boolean;
-  /** The short tour of the main screen has been shown. */
-  toured?: boolean;
+  /** Which version of the tour of the main screen has been shown, if any. */
+  toured?: number;
   harness: HarnessId;
   /** A model name per harness; empty for its default. */
   models: Partial<Record<HarnessId, string>>;

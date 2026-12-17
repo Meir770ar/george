@@ -1,33 +1,63 @@
 import { useEffect, useLayoutEffect, useState } from "react";
 import { useStore } from "../store";
 import { keysOf } from "../lib/keys";
+import { cannotListen } from "../lib/hands";
+
+/** What a stop may say, from how George is set up now. */
+interface Now {
+  /** The talk key, as its keys. */
+  talk: string[];
+  /** "Hey George": on, off, or not possible yet (no listening set up on this computer). */
+  hey: "on" | "off" | "unset";
+}
 
 interface Stop {
   /** The `data-tour` of what's shown; the next one along if it isn't there. */
   at: string[];
   title: string;
-  text: (talk: string[]) => string;
+  text: (now: Now) => string;
 }
 
 const STOPS: Stop[] = [
   { at: ["ask"], title: "Ask for anything", text: () => "Write what you want done, in any language, and press Return. George does it, or answers." },
   {
     at: ["talk", "ask"],
-    title: "Or just talk",
-    text: (talk) => (talk.length ? `Hold ${talk.join(" ")} in any app and speak; let go and it's sent. This button dictates into the box instead.` : "This button turns what you say into text in the box."),
+    title: "Hold a key and talk",
+    text: ({ talk }) =>
+      talk.length
+        ? `From any app, hold ${talk.join(" ")} and say what you want; let go and it's sent. A short tap brings up this window. The microphone button here only writes what you say into the box.`
+        : "The microphone button writes what you say into the box. In Settings, Shortcuts you can choose a key to hold and talk from any app.",
   },
-  { at: ["screen"], title: "Your screen", text: () => "On, George sees your screen and clicks, types and draws for you. Off, he only talks." },
+  {
+    at: ["hey"],
+    title: "Or no key at all: “Hey George”",
+    text: ({ hey }) =>
+      hey === "unset"
+        ? "Say his name and then your request, hands free. It needs listening on this computer: click here to set it up in Settings."
+        : `Say “Hey George” and then your request, from across the room, while you work. After that just keep talking; he stops listening after twenty quiet seconds, or when you say “thanks, that's all”. What's heard is written down on this computer, and anything not for him is forgotten at once. ${hey === "on" ? "It's on: click to go back to holding a key." : "Click to turn it on."}`,
+  },
+  {
+    at: ["hey"],
+    title: "Talking with him",
+    text: () => "You can talk over him: “stop” stops what he's doing or saying, and anything else is added to the work. Before he sends, pays or deletes anything he asks you first, and “yes” or Return says go.",
+  },
+  { at: ["screen"], title: "Your screen", text: () => "On, George sees your screen and clicks, types, draws and builds pages over it for you. Off, he only talks. Move the mouse while he works and he stops, so you can take over." },
   { at: ["model"], title: "Who does the thinking", text: () => "The model, and how hard it thinks. Lighter is quicker for simple things; deeper is for hard ones." },
+  { at: ["phone"], title: "Your phone", text: () => "Pair an Android phone and George works on it too. With it on, what you ask is done on the phone." },
+  { at: ["record"], title: "Show him how", text: () => "Record yourself doing something once, talking as you go. George learns it and can do it for you next time." },
   { at: ["settings"], title: "Settings", text: () => "Voices, the talk key, “Hey George”, your phone and the rest are here." },
 ];
 
 const PAD = 8;
+/** Raised when the tour gains stops, so it's shown again to those who saw less. */
+const TOUR = 2;
 
 /** Five stops around the main screen, the first time it's seen: each lights up a part
  *  of it and says what it's for. */
 export function Tour() {
-  const toured = useStore((s) => !!s.settings.toured);
+  const toured = useStore((s) => (s.settings.toured ?? 0) >= TOUR);
   const talkKey = useStore((s) => s.settings.talkKey);
+  const handsFree = useStore((s) => s.settings.handsFree);
   const setSetting = useStore((s) => s.setSetting);
   const [step, setStep] = useState(0);
   const [box, setBox] = useState<DOMRect | null>(null);
@@ -63,13 +93,13 @@ export function Tour() {
   }, [step, box, toured]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
-    if (!toured && step >= STOPS.length) setSetting("toured", true);
+    if (!toured && step >= STOPS.length) setSetting("toured", TOUR);
   }, [step, toured, setSetting]);
 
   useEffect(() => {
     if (toured) return;
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") setSetting("toured", true);
+      if (e.key === "Escape") setSetting("toured", TOUR);
       if (e.key === "ArrowRight" || e.key === "Enter") {
         e.preventDefault();
         e.stopPropagation();
@@ -87,7 +117,7 @@ export function Tour() {
   const hole = { left: box.left - PAD, top: box.top - PAD, width: box.width + PAD * 2, height: box.height + PAD * 2 };
   // The card goes where there's more room: above the part or below it.
   const below = box.top + box.height / 2 < window.innerHeight / 2;
-  const cardWidth = 300;
+  const cardWidth = 330;
   const left = Math.min(Math.max(12, box.left + box.width / 2 - cardWidth / 2), window.innerWidth - cardWidth - 12);
   const card = below ? { left, top: hole.top + hole.height + 14 } : { left, bottom: window.innerHeight - hole.top + 14 };
 
@@ -99,7 +129,7 @@ export function Tour() {
           {step + 1} of {STOPS.length}
         </div>
         <div className="tour-title">{stop.title}</div>
-        <p className="tour-text">{stop.text(keysOf(talkKey))}</p>
+        <p className="tour-text">{stop.text({ talk: keysOf(talkKey), hey: cannotListen() ? "unset" : handsFree ? "on" : "off" })}</p>
         <div className="tour-actions">
           <div className="tour-dots" aria-hidden>
             {STOPS.map((_, i) => (
@@ -107,7 +137,7 @@ export function Tour() {
             ))}
           </div>
           {!last && (
-            <button className="btn ghost small" onClick={() => setSetting("toured", true)}>
+            <button className="btn ghost small" onClick={() => setSetting("toured", TOUR)}>
               Skip
             </button>
           )}

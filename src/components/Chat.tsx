@@ -202,7 +202,7 @@ function EarSwitch() {
   const awake = useEar((s) => s.state === "awake");
   if (!able)
     return (
-      <button className="chip screen-switch" title="Talk with no key: say “Hey George”. Click to set it up." onClick={() => useStore.setState({ settingsOpen: true, settingsAt: "Listening" })}>
+      <button className="chip screen-switch" data-tour="hey" title="Talk with no key: say “Hey George”. Click to set it up." onClick={() => useStore.setState({ settingsOpen: true, settingsAt: "Listening" })}>
         <span className="screen-dot" /> Hey George
       </button>
     );
@@ -212,6 +212,7 @@ function EarSwitch() {
       role="switch"
       aria-checked={on}
       aria-label="Listen for Hey George"
+      data-tour="hey"
       title={on ? "The microphone is on, waiting for “Hey George”. Click to go back to holding a key." : "Talk with no key: say “Hey George”. Click to turn on."}
       onClick={() => useStore.getState().setSetting("handsFree", !on)}
     >
@@ -228,7 +229,7 @@ function PhoneSwitch() {
   const blind = useStore((s) => !!pickedModel(s, s.settings.harness)?.blind);
   if (!phones.length)
     return (
-      <button className="round ghost phone-switch" title="Have George work on your Android phone. Click to pair one." onClick={() => useStore.setState({ settingsOpen: true, settingsAt: "Phone" })}>
+      <button className="round ghost phone-switch" data-tour="phone" title="Have George work on your Android phone. Click to pair one." onClick={() => useStore.setState({ settingsOpen: true, settingsAt: "Phone" })}>
         <IconPhone size={19} />
       </button>
     );
@@ -247,6 +248,7 @@ function PhoneSwitch() {
       role="switch"
       aria-checked={!!on}
       aria-label="Work on the phone"
+      data-tour="phone"
       title={title}
       disabled={!on && (blind || !reachable)}
       onClick={nextTarget}
@@ -743,7 +745,7 @@ function Composer({ conversationId, hero }: { conversationId: string | null; her
             )}
             {mic === "idle" && <PhoneSwitch />}
             {mic === "idle" && !recording && (
-              <button className="round ghost" title="Show George how: record what you do" onClick={() => void startRecording()}>
+              <button className="round ghost" data-tour="record" title="Show George how: record what you do" onClick={() => void startRecording()}>
                 <IconRecord size={19} />
               </button>
             )}
