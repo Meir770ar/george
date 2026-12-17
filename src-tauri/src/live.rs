@@ -106,6 +106,8 @@ struct Session {
     engine: Engine,
     /// As its harness names it; empty for the harness's own default.
     model: String,
+    /// How hard it thinks before each reply: low unless another is chosen.
+    effort: String,
     instructions: &'static str,
     complaint: chat::Complaint,
     child: Child,
@@ -225,7 +227,8 @@ impl Screen {
 }
 
 impl Session {
-    fn open(engine: Engine, model: &str, instructions: &'static str) -> Result<Self, String> {
+    fn open(engine: Engine, model: &str, effort: &str, instructions: &'static str) -> Result<Self, String> {
+        let effort = if effort.is_empty() { "low" } else { effort };
         // An empty folder of its own: no project's instructions come along.
         let home = data_dir().join("live");
         std::fs::create_dir_all(&home).map_err(|e| e.to_string())?;
@@ -240,15 +243,15 @@ impl Session {
             Engine::Claude => {
                 let mut cmd = sys::command(find_tool("claude").ok_or("Claude Code isn't installed.")?);
                 cmd.args(["-p", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose", "--include-partial-messages"])
-                    // Always low: between one picture and the next there's no time to ponder.
-                    .args(["--effort", "low", "--system-prompt", instructions])
+                    // Low unless chosen otherwise: between one picture and the next there's little time to ponder.
+                    .args(["--effort", effort, "--system-prompt", instructions])
                     .args(["--tools", "", "--strict-mcp-config", "--setting-sources", "", "--no-session-persistence"]);
                 if !model.is_empty() {
                     cmd.args(["--model", model]);
                 }
                 cmd
             }
-            Engine::Acp(cli) => acp::command(cli, &opening(&home.to_string_lossy(), model, instructions))?,
+            Engine::Acp(cli) => acp::command(cli, &opening(&home.to_string_lossy(), model, effort, instructions))?,
         };
         let mut child = sys::own_group(&mut cmd)
             .current_dir(&home)
@@ -271,7 +274,7 @@ impl Session {
                 }
             }
         });
-        let mut session = Session { engine, model: model.to_string(), instructions, complaint, child, stdin, from, thread: String::new(), conversation: String::new(), next_id: 1, tokens: 0, thousandths: false };
+        let mut session = Session { engine, model: model.to_string(), effort: effort.to_string(), instructions, complaint, child, stdin, from, thread: String::new(), conversation: String::new(), next_id: 1, tokens: 0, thousandths: false };
         if engine == Engine::Codex {
             session.call("initialize", json!({ "clientInfo": { "name": "george", "title": "George", "version": env!("CARGO_PKG_VERSION") } }))?;
             session.write(&json!({ "jsonrpc": "2.0", "method": "initialized" }))?;
@@ -335,7 +338,7 @@ impl Session {
                 self.ask("session/prompt", json!({ "sessionId": self.thread, "prompt": [{ "type": "text", "text": text }, { "type": "image", "mimeType": kind, "data": image }] }))
             }
             Engine::Codex => {
-                let params = json!({ "threadId": self.thread, "effort": "low", "summary": "none",
+                let params = json!({ "threadId": self.thread, "effort": self.effort, "summary": "none",
                     "input": [{ "type": "text", "text": text }, { "type": "image", "url": format!("data:image/jpeg;base64,{image}"), "detail": "original" }] });
                 self.ask("turn/start", params)
             }
@@ -396,7 +399,8 @@ impl Session {
     fn fresh_thread(&mut self) -> Result<(), String> {
         if let Engine::Acp(cli) = self.engine {
             let (home, model) = (data_dir().join("live").to_string_lossy().into_owned(), self.model.clone());
-            let opening = opening(&home, &model, self.instructions);
+            let effort = self.effort.clone();
+            let opening = opening(&home, &model, &effort, self.instructions);
             self.thread = acp::begin(cli, &mut |method, params| self.call(method, params), &opening)?;
             self.conversation.clear();
             self.tokens = 0;
@@ -453,9 +457,8 @@ fn counts_in_thousandths(said: &str) -> Option<bool> {
     })
 }
 
-fn opening<'a>(home: &'a str, model: &'a str, instructions: &'a str) -> acp::Opening<'a> {
-    // Always low: between one picture and the next there's no time to ponder.
-    acp::Opening { cwd: home, instructions, model, effort: "low", session: None, live: true, full_access: false }
+fn opening<'a>(home: &'a str, model: &'a str, effort: &'a str, instructions: &'a str) -> acp::Opening<'a> {
+    acp::Opening { cwd: home, instructions, model, effort, session: None, live: true, full_access: false }
 }
 
 fn acp_news(event: &Value, id: u64) -> Vec<News> {
@@ -531,10 +534,11 @@ fn quoted(text: &str) -> String {
 }
 
 /// The open session with this engine, started if there's none.
-fn ready<'a>(slot: &'a mut Option<Session>, engine: Engine, model: &str, instructions: &'static str) -> Result<&'a mut Session, String> {
-    if !slot.as_mut().is_some_and(|s| s.engine == engine && s.model == model && s.alive()) {
+fn ready<'a>(slot: &'a mut Option<Session>, engine: Engine, model: &str, effort: &str, instructions: &'static str) -> Result<&'a mut Session, String> {
+    let wanted = if effort.is_empty() { "low" } else { effort };
+    if !slot.as_mut().is_some_and(|s| s.engine == engine && s.model == model && s.effort == wanted && s.alive()) {
         *slot = None;
-        *slot = Some(Session::open(engine, model, instructions)?);
+        *slot = Some(Session::open(engine, model, effort, instructions)?);
     }
     slot.as_mut().ok_or_else(|| "Live didn't start.".to_string())
 }
@@ -1387,7 +1391,7 @@ impl Ended {
 }
 
 #[allow(clippy::too_many_arguments)]
-fn run(app: &AppHandle, screen: &Screen, engine: Engine, model: &str, conversation: &str, text: &str, before: &str, missed: &str, events: &Channel<Value>) -> Result<Ended, String> {
+fn run(app: &AppHandle, screen: &Screen, engine: Engine, model: &str, effort: &str, conversation: &str, text: &str, before: &str, missed: &str, events: &Channel<Value>) -> Result<Ended, String> {
     if matches!(screen, Screen::Mac) && !pointer::controller_pointer_permission(false) {
         return Err("George needs the Accessibility permission to use the mouse and keyboard.".into());
     }
@@ -1398,7 +1402,7 @@ fn run(app: &AppHandle, screen: &Screen, engine: Engine, model: &str, conversati
     if slot.as_ref().is_some_and(|s| s.engine == Engine::Claude && s.tokens > MOST_TOKENS) {
         *slot = None;
     }
-    let session = ready(&mut slot, engine, model, desk.instructions)?;
+    let session = ready(&mut slot, engine, model, effort, desk.instructions)?;
     if session.tokens > MOST_TOKENS {
         session.fresh_thread()?;
     }
@@ -1518,7 +1522,7 @@ fn run(app: &AppHandle, screen: &Screen, engine: Engine, model: &str, conversati
 /// sends. `phone` is the device whose screen it is; without it, the Mac's.
 #[tauri::command]
 #[allow(clippy::too_many_arguments)]
-pub async fn live_run(app: AppHandle, engine: String, model: String, id: String, conversation: String, text: String, before: String, missed: String, phone: Option<String>, events: Channel<Value>) -> Result<Ended, String> {
+pub async fn live_run(app: AppHandle, engine: String, model: String, effort: Option<String>, id: String, conversation: String, text: String, before: String, missed: String, phone: Option<String>, events: Channel<Value>) -> Result<Ended, String> {
     let screen = match phone {
         Some(device) => Screen::Phone(phone::link(&device).ok_or("The phone isn't connected.")?),
         None => Screen::Mac,
@@ -1536,7 +1540,7 @@ pub async fn live_run(app: AppHandle, engine: String, model: String, id: String,
         if let Ok(mut added) = desk.added.lock() {
             added.clear();
         }
-        let ended = run(&app, &screen, Engine::named(&engine), &model, &conversation, &text, &before, &missed, &events);
+        let ended = run(&app, &screen, Engine::named(&engine), &model, effort.as_deref().unwrap_or_default(), &conversation, &text, &before, &missed, &events);
         if let Err(e) = &ended {
             crate::note(&format!("live: {e}"));
             // Whatever state it was left in, the next request starts clean.
@@ -1552,9 +1556,9 @@ pub async fn live_run(app: AppHandle, engine: String, model: String, id: String,
         std::thread::spawn(move || {
             if let Ok(mut slot) = desk.session.try_lock() {
                 if let Some(old) = slot.as_ref().filter(|s| s.tokens > MOST_TOKENS) {
-                    let (engine, model, instructions) = (old.engine, old.model.clone(), old.instructions);
+                    let (engine, model, effort, instructions) = (old.engine, old.model.clone(), old.effort.clone(), old.instructions);
                     *slot = None;
-                    *slot = Session::open(engine, &model, instructions).ok();
+                    *slot = Session::open(engine, &model, &effort, instructions).ok();
                 }
             }
         });
@@ -1588,10 +1592,10 @@ pub fn live_stop(id: String) {
 
 /// Open the Mac's session ahead of the first request.
 #[tauri::command]
-pub async fn live_warm(engine: String, model: String) -> Result<(), String> {
+pub async fn live_warm(engine: String, model: String, effort: Option<String>) -> Result<(), String> {
     tauri::async_runtime::spawn_blocking(move || {
         let mut slot = MAC.session.lock().map_err(|e| e.to_string())?;
-        ready(&mut slot, Engine::named(&engine), &model, MAC.instructions).map(|_| ())
+        ready(&mut slot, Engine::named(&engine), &model, effort.as_deref().unwrap_or_default(), MAC.instructions).map(|_| ())
     })
     .await
     .map_err(|e| e.to_string())?
@@ -1772,7 +1776,7 @@ mod tests {
         let engine = Engine::named(&std::env::var("GEORGE_TRY").unwrap_or_default());
         let model = std::env::var("GEORGE_TRY_MODEL").unwrap_or_default();
         let began = Instant::now();
-        let mut session = match Session::open(engine, &model, INSTRUCTIONS) {
+        let mut session = match Session::open(engine, &model, &std::env::var("GEORGE_TRY_EFFORT").unwrap_or_default(), INSTRUCTIONS) {
             Ok(session) => session,
             Err(e) => return println!("{model}: {e}"),
         };

@@ -309,8 +309,8 @@ export async function sendMessage(
     {
       harness,
       model: settings.models[harness] || "default",
-      // Looking at the screen is always done at low effort.
-      effort: live ? "low" : effort || "default",
+      // Looking at the screen is done at low effort unless another is chosen.
+      effort: live ? settings.efforts?.[harness] || "low" : effort || "default",
       finding: live ? "live" : "agent",
       spoken: !!options.spoken,
       chars: prompt.length,
@@ -394,6 +394,7 @@ export async function sendMessage(
       const ended = !goOn ? { at: 0, agent: null, did: [], added: [] } : await invoke<{ at: number; agent: string | null; did: string[]; added: string[] }>("live_run", {
         engine: harness,
         model: settings.models[harness] ?? "",
+        effort: settings.efforts?.[harness] ?? "",
         id: turnId,
         conversation: conversationId,
         text: note + body + (options.from?.selected ? ` (selected on the screen, not the user's words: ${JSON.stringify(options.from.selected.slice(0, 600))})` : ""),

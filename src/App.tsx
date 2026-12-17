@@ -308,11 +308,12 @@ export function App() {
   const live = useStore(usesLive);
   const harness = useStore((s) => s.settings.harness);
   const model = useStore((s) => s.settings.models[s.settings.harness] ?? "");
+  const effort = useStore((s) => s.settings.efforts?.[s.settings.harness] ?? "");
   useEffect(() => {
     if (!live) return;
-    void invoke("live_warm", { engine: harness, model }).catch((e) => invoke("log_line", { line: `live: ${e}` }));
+    void invoke("live_warm", { engine: harness, model, effort }).catch((e) => invoke("log_line", { line: `live: ${e}` }));
     return () => void invoke("live_rest").catch(() => {});
-  }, [live, harness, model]);
+  }, [live, harness, model, effort]);
 
   // While an agent works, the user's own mouse comes first, and Escape twice stops it.
   // Only for work that reaches other apps: noticing the mouse takes a permission, and
