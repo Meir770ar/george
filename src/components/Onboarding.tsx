@@ -1,7 +1,11 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { COMPUTER, WINDOWS } from "../lib/system";
 import { installedHarnesses, useStore } from "../store";
-import { DesktopPanel, HarnessPanel, ListenPanel, SpeakPanel, refreshMachine } from "./SetupPanels";
+import { DesktopPanel, FIRST_MODELS, HarnessPanel, ListenPanel, SpeakPanel, refreshMachine } from "./SetupPanels";
+import { useTrial } from "../lib/trial";
+import { useFlash } from "../lib/local";
+import { useVoice } from "../lib/voice";
+import { useEar } from "../lib/hands";
 import { IconArrowUp, IconCheck, IconMic, IconScreen, IconSpeaker } from "./icons";
 import { George } from "./George";
 import { Listening } from "./Listening";
@@ -57,6 +61,78 @@ function Welcome() {
         <Found ok={machine.voices.length > 0} name="Voices" detail={`${machine.voices.length} on this ${COMPUTER}`} />
       </div>
     </>
+  );
+}
+
+/** Try it once, for real: call him the way that was chosen and give a short command,
+ *  and see each stage as it happens. */
+function TryIt() {
+  const talkKey = useStore((s) => s.settings.talkKey);
+  const keys = keysOf(talkKey);
+  const settings = useStore((s) => s.settings);
+  const canHear = useStore((s) => s.settings.stt !== "off" && (s.settings.stt !== "local" || (!!s.machine?.whisper_server && s.machine.models.some((m) => m.id === s.settings.sttModel && m.downloaded))));
+  const handsFree = settings.handsFree && settings.stt === "local";
+  const mic = useVoice((v) => v.mic);
+  const ear = useEar((e) => e.state);
+  const heard = useTrial((t) => t.heard);
+  const heardAt = useTrial((t) => t.at);
+  const flash = useFlash((f) => f);
+  const [flashBefore] = useState(() => useFlash.getState().id);
+  // An answer the agent wrote, if it was something only the agent could do.
+  const answer = useStore((s) => {
+    if (!heardAt) return "";
+    const c = s.conversations.find((x) => x.updatedAt >= heardAt);
+    if (!c || s.running[c.id]) return "";
+    const last = c.messages[c.messages.length - 1];
+    return last?.role === "assistant" ? last.parts.map((p) => (p.kind === "text" ? p.text : "")).join(" ").trim() || last.error || "" : "";
+  });
+
+  useEffect(() => {
+    useTrial.setState({ on: true, heard: "", at: 0 });
+    return () => useTrial.setState({ on: false });
+  }, []);
+
+  const done = heardAt ? (flash.id > flashBefore ? flash.text : answer) : "";
+  const stage = done ? "done" : heard ? "doing" : mic === "transcribing" ? "writing" : mic === "recording" || ear === "awake" ? "listening" : "waiting";
+  const say = "Open Calculator";
+
+  if (!canHear) {
+    return (
+      <div className="tryit">
+        <p className="hint">Listening isn't set up, so there's nothing to try yet. Go back to Listening, or carry on and type to George instead.</p>
+      </div>
+    );
+  }
+  return (
+    <div className="tryit">
+      <div className="tryit-how">
+        <div className="tryit-way">
+          <span className="ready-label">Hold</span>
+          <span className="ready-keys">{keys.map((k, i) => <kbd key={i}>{k}</kbd>)}</span>
+          <span className="ready-label">and say</span>
+          <span className="tryit-said">“{say}”</span>
+        </div>
+        {handsFree && (
+          <div className="tryit-way">
+            <span className="ready-label">or just say</span>
+            <span className="tryit-said">“Hey George, {say[0].toLowerCase() + say.slice(1)}”</span>
+          </div>
+        )}
+      </div>
+      <div className={"tryit-live " + stage}>
+        <Listening size={64} hearing={stage === "listening"} />
+        <ol className="tryit-stages">
+          <li className={stage !== "waiting" ? "on" : ""}>{stage === "waiting" ? "Waiting for you…" : "Listening"}</li>
+          <li className={heard || stage === "writing" ? "on" : ""}>{heard ? <>Heard “{heard}”</> : "Writing down what you said"}</li>
+          <li className={heard ? "on" : ""}>{done ? <>{done}</> : "Doing it"}</li>
+        </ol>
+        {done && (
+          <div className="tryit-ok">
+            <IconCheck size={16} /> It works. Press Continue.
+          </div>
+        )}
+      </div>
+    </div>
   );
 }
 
@@ -120,7 +196,7 @@ const STEPS: Step[] = [
     title: "How will you talk to me?",
     lead: "Hold a key while you speak, or just say “Hey George”. Your voice can become text right here, offline.",
     icon: <IconMic size={17} />,
-    body: () => <ListenPanel />,
+    body: () => <ListenPanel few />,
   },
   { id: "voice", name: "Voice", title: "Should I answer aloud?", lead: "Pick a voice for reading answers, or keep them in writing.", icon: <IconSpeaker size={17} />, body: () => <SpeakPanel /> },
   {
@@ -130,6 +206,14 @@ const STEPS: Step[] = [
     lead: "To work in your apps I need to see the screen and use the mouse and keyboard. It's off until you turn it on.",
     icon: <IconScreen size={17} />,
     body: () => <DesktopPanel />,
+  },
+  {
+    id: "try",
+    name: "Try it",
+    title: "Let's try it once.",
+    lead: "Call me the way you chose, give a short command, and watch it happen.",
+    icon: <IconMic size={17} />,
+    body: () => <TryIt />,
   },
   { id: "ready", name: "Ready", title: "You're all set.", lead: "Everything here can be changed later, in Settings.", icon: <IconCheck size={17} />, body: () => <Ready /> },
 ];
@@ -149,12 +233,13 @@ export function Onboarding() {
       const st = useStore.getState();
       const here = installedHarnesses(m);
       if (here.length && !here.includes(st.settings.harness)) st.setSetting("harness", here[0]);
-      const ready = m.models.find((x) => x.downloaded);
+      const ready = m.models.find((x) => x.downloaded && FIRST_MODELS.includes(x.id));
       if (m.whisper_server && ready) {
         st.setSetting("stt", "local");
         st.setSetting("sttModel", ready.id);
       }
       if (m.language === "he") st.setSetting("sttModel", ready?.id ?? "hebrew");
+      else if (!ready) st.setSetting("sttModel", "turbo");
     });
   }, []);
   useEffect(() => void page.current?.scrollTo(0, 0), [step]);

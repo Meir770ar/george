@@ -380,7 +380,11 @@ function HowToTalk() {
   );
 }
 
-export function ListenPanel() {
+/** `few`: only the two models worth starting with, for setting up. Settings shows them all. */
+/** Turbo for any language, and the one tuned for Hebrew. */
+export const FIRST_MODELS = ["turbo", "hebrew"];
+
+export function ListenPanel({ few = false }: { few?: boolean }) {
   const machine = useStore((s) => s.machine);
   const settings = useStore((s) => s.settings);
   const setSetting = useStore((s) => s.setSetting);
@@ -420,7 +424,7 @@ export function ListenPanel() {
                 </div>
               )}
               <div className="models">
-                {(machine?.models ?? []).map((m) => (
+                {(machine?.models ?? []).filter((m) => !few || FIRST_MODELS.includes(m.id)).map((m) => (
                   <ModelRow key={m.id} id={m.id} />
                 ))}
               </div>
