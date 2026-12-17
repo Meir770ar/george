@@ -4,6 +4,12 @@ import { HE } from "./he";
 /** The languages George's own words come in. English is the source and needs no table. */
 export type UiLanguage = "en" | "he";
 
+/** Every language George can be shown in, each named in itself so it can be found whatever is shown. */
+export const UI_LANGUAGES: readonly [UiLanguage, string][] = [
+  ["en", "English"],
+  ["he", "עברית"],
+];
+
 const SETTINGS_KEY = "george.settings";
 const RTL: ReadonlySet<UiLanguage> = new Set(["he"]);
 const TABLES: Record<UiLanguage, Record<string, string>> = { en: {}, he: HE };

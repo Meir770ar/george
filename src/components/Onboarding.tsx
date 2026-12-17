@@ -10,7 +10,8 @@ import { useEar } from "../lib/hands";
 import { IconArrowUp, IconCheck, IconMic, IconScreen, IconSpeaker } from "./icons";
 import { George } from "./George";
 import { Listening } from "./Listening";
-import { t, useLanguage, type UiLanguage } from "../i18n";
+import { t, useLanguage } from "../i18n";
+import { LanguageSelect } from "./LanguageSelect";
 
 /** One thing found on the computer, as a tile. */
 function Found({ ok, name, detail }: { ok: boolean; name: string; detail: string }) {
@@ -138,25 +139,6 @@ function TryIt() {
           </div>
         )}
       </div>
-    </div>
-  );
-}
-
-/** The app's language, from the first screen on. Each name is in its own language. */
-function LanguageSwitch() {
-  const shown = useLanguage();
-  const setSetting = useStore((s) => s.setSetting);
-  const options: [UiLanguage, string][] = [
-    ["en", "English"],
-    ["he", "עברית"],
-  ];
-  return (
-    <div className="onboard-lang" role="group" aria-label={t("App language")}>
-      {options.map(([code, name]) => (
-        <button key={code} lang={code} className={shown === code ? "on" : ""} aria-pressed={shown === code} onClick={() => setSetting("uiLanguage", code)}>
-          {name}
-        </button>
-      ))}
     </div>
   );
 }
@@ -290,7 +272,10 @@ export function Onboarding() {
           ))}
         </ol>
         <p className="onboard-note">{t("Nothing is sent anywhere while you set up.")}</p>
-        <LanguageSwitch />
+        <label className="onboard-lang">
+          <span>{t("App language")}</span>
+          <LanguageSelect />
+        </label>
       </aside>
       <main className="onboard-main" ref={page}>
         <div className={"onboard-page" + (current.id === "hello" ? " hello" : "")} key={current.id}>

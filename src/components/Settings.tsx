@@ -1,3 +1,4 @@
+import { LanguageSelect } from "./LanguageSelect";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { COMPUTER, WINDOWS } from "../lib/system";
 import { invoke } from "@tauri-apps/api/core";
@@ -311,19 +312,13 @@ function General() {
   const buddy = useStore((s) => s.settings.buddy);
   const headStart = useStore((s) => s.settings.headStart);
   const chime = useStore((s) => s.settings.chime);
-  const uiLanguage = useStore((s) => s.settings.uiLanguage);
   return (
     <div className="panel">
       <section className="section">
         <h3>{t("Language")}</h3>
         <label className="select-row">
           <span>{t("App language")}</span>
-          <select value={uiLanguage} onChange={(e) => setSetting("uiLanguage", e.target.value)}>
-            <option value="auto">{t("Same as the system")}</option>
-            {/* Each language is named in itself, so it can be found whatever is shown. */}
-            <option value="en">English</option>
-            <option value="he">עברית</option>
-          </select>
+          <LanguageSelect />
         </label>
       </section>
       <section className="section">
