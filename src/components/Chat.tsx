@@ -1,7 +1,7 @@
 import { Fragment, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { COMPUTER, WINDOWS } from "../lib/system";
 import { Listening } from "./Listening";
-import { nextTarget, phoneTarget, usePhones } from "../lib/phone";
+import { phoneTarget, usePhones } from "../lib/phone";
 import { cannotListen, useEar } from "../lib/hands";
 import { invoke } from "@tauri-apps/api/core";
 import ReactMarkdown from "react-markdown";
@@ -21,7 +21,6 @@ import {
   IconCopy,
   IconEdit,
   IconMic,
-  IconPhone,
   IconRecord,
   IconSidebar,
   IconSpeaker,
@@ -221,39 +220,20 @@ function EarSwitch() {
   );
 }
 
-/** Whether what's asked here is for the phone. With none paired, the way to pair one. */
-function PhoneSwitch() {
-  const phones = usePhones((s) => s.phones);
-  const target = usePhones((s) => s.target);
-  const company = useStore(companyOf);
-  const blind = useStore((s) => !!pickedModel(s, s.settings.harness)?.blind);
-  if (!phones.length)
-    return (
-      <button className="round ghost phone-switch" data-tour="phone" title="Have George work on your Android phone. Click to pair one." onClick={() => useStore.setState({ settingsOpen: true, settingsAt: "Phone" })}>
-        <IconPhone size={19} />
-      </button>
-    );
-  const on = phones.find((p) => p.device === target);
-  const reachable = phones.some((p) => p.connected);
-  const title = blind
-    ? "The model you picked can't see pictures. Pick another to work on the phone."
-    : on
-      ? `What you ask now is done on ${on.name}${on.connected ? "" : ", which isn't connected"}. Click to change.`
-      : reachable
-        ? `Have George do it on your phone. Pictures of its screen will go to ${company} while it works.`
-        : "Your phone isn't connected. Open George on it, on the same Wi-Fi.";
+/** Whether the small George mark follows the pointer in every app. */
+function BuddySwitch() {
+  const on = useStore((s) => s.settings.buddy);
   return (
     <button
-      className={"round ghost phone-switch" + (on ? " on" : "") + (on && !on.connected ? " away" : "")}
+      className={"chip screen-switch" + (on ? " on" : "")}
       role="switch"
-      aria-checked={!!on}
-      aria-label="Work on the phone"
-      data-tour="phone"
-      title={title}
-      disabled={!on && (blind || !reachable)}
-      onClick={nextTarget}
+      aria-checked={on}
+      aria-label="Companion by the pointer"
+      data-tour="buddy"
+      title={on ? "A small George follows your pointer in every app, showing when he listens, works or answers. Click to hide it." : "Show a small George by your pointer in every app. Click to turn on."}
+      onClick={() => useStore.getState().setSetting("buddy", !on)}
     >
-      <IconPhone size={19} />
+      <span className="screen-dot" /> Companion
     </button>
   );
 }
@@ -334,6 +314,7 @@ function ModelControls() {
       )}
       <ScreenSwitch />
       <EarSwitch />
+      <BuddySwitch />
     </div>
   );
 }
@@ -743,7 +724,6 @@ function Composer({ conversationId, hero }: { conversationId: string | null; her
                 <IconX size={18} />
               </button>
             )}
-            {mic === "idle" && <PhoneSwitch />}
             {mic === "idle" && !recording && (
               <button className="round ghost" data-tour="record" title="Show George how: record what you do" onClick={() => void startRecording()}>
                 <IconRecord size={19} />

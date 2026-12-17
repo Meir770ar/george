@@ -43,7 +43,7 @@ const STOPS: Stop[] = [
   },
   { at: ["screen"], title: "Your screen", text: () => "On, George sees your screen and clicks, types, draws and builds pages over it for you. Off, he only talks. Move the mouse while he works and he stops, so you can take over." },
   { at: ["model"], title: "Who does the thinking", text: () => "The model, and how hard it thinks. Lighter is quicker for simple things; deeper is for hard ones." },
-  { at: ["phone"], title: "Your phone", text: () => "Pair an Android phone and George works on it too. With it on, what you ask is done on the phone." },
+  { at: ["buddy"], title: "The companion", text: () => "A small George by your pointer, in every app, that shows when he's listening, working or answering. Don't want it? Click here to hide it." },
   { at: ["record"], title: "Show him how", text: () => "Record yourself doing something once, talking as you go. George learns it and can do it for you next time." },
   { at: ["settings"], title: "Settings", text: () => "Voices, the talk key, “Hey George”, your phone and the rest are here." },
 ];
