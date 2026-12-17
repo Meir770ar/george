@@ -5,6 +5,11 @@
 set -e
 cd "$(dirname "$0")/.."
 export PATH="/opt/homebrew/opt/llvm@18/bin:$PATH" XWIN_ACCEPT_LICENSE=1
+# What's handed out says nothing of where it was built, your user name included.
+export RUSTFLAGS="--remap-path-prefix=$HOME=~"
+# C libraries keep the path they were built at, so cargo is reached by one that names nobody.
+ln -sfn "${CARGO_HOME:-$HOME/.cargo}" /tmp/george-cargo
+export CARGO_HOME=/tmp/george-cargo
 mkdir -p installers
 for target in x86_64 aarch64; do
   pnpm tauri build --runner cargo-xwin --target $target-pc-windows-msvc --bundles nsis

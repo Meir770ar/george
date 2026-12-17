@@ -9,8 +9,12 @@
 # System Settings, Privacy & Security.
 set -e
 cd "$(dirname "$0")/.."
+# What's handed out says nothing of where it was built, your user name included.
+export RUSTFLAGS="--remap-path-prefix=$HOME=~"
+# Other flags, so a folder of its own: the everyday build isn't thrown away.
+export CARGO_TARGET_DIR="$PWD/src-tauri/target/handout"
 version=$(node -p "require('./src-tauri/tauri.conf.json').version")
-built=src-tauri/target/release/bundle/macos/George.app
+built=$CARGO_TARGET_DIR/release/bundle/macos/George.app
 image="installers/George-$version-arm64.dmg"
 [ "$1" = "--no-build" ] || pnpm tauri build --bundles app
 work=$(mktemp -d)
