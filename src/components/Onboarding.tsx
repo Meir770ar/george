@@ -1,16 +1,29 @@
-import { useEffect, useState, type ReactNode } from "react";
-import { COMPUTER } from "../lib/system";
+import { useEffect, useRef, useState, type ReactNode } from "react";
+import { COMPUTER, WINDOWS } from "../lib/system";
 import { installedHarnesses, useStore } from "../store";
 import { DesktopPanel, HarnessPanel, ListenPanel, SpeakPanel, refreshMachine } from "./SetupPanels";
-import { IconCheck } from "./icons";
+import { IconArrowUp, IconCheck, IconMic, IconScreen, IconSpeaker } from "./icons";
 import { George } from "./George";
+import { Listening } from "./Listening";
 
+const KEYS: Record<string, string> = WINDOWS
+  ? { ctrl: "Ctrl", alt: "Alt", shift: "Shift", super: "Win", cmd: "Win" }
+  : { ctrl: "⌃", alt: "⌥", shift: "⇧", super: "⌘", cmd: "⌘" };
+const keysOf = (combo: string) =>
+  combo
+    .split("+")
+    .filter(Boolean)
+    .map((k) => KEYS[k] ?? k.replace(/^Key|^Digit/, ""));
+
+/** One thing found on the computer, as a tile. */
 function Found({ ok, name, detail }: { ok: boolean; name: string; detail: string }) {
   return (
-    <div className="found">
-      <span className={"found-mark" + (ok ? " ok" : "")}>{ok ? <IconCheck size={13} /> : null}</span>
-      <span className="found-name">{name}</span>
-      <span className="found-detail">{detail}</span>
+    <div className={"found" + (ok ? " ok" : "")}>
+      <span className="found-mark">{ok ? <IconCheck size={13} /> : null}</span>
+      <span className="found-text">
+        <span className="found-name">{name}</span>
+        <span className="found-detail">{detail}</span>
+      </span>
     </div>
   );
 }
@@ -26,39 +39,108 @@ function Welcome() {
     );
   }
   const ready = machine.models.filter((m) => m.downloaded).length;
+  const agents = machine.harnesses.filter((h) => h.installed).length;
   return (
-    <div className="found-list">
-      {machine.harnesses.map((h) => (
-        <Found key={h.id} ok={h.installed} name={h.name} detail={h.installed ? h.version || "Installed" : "Not installed"} />
-      ))}
-      <Found
-        ok={machine.whisper_server}
-        name="Local transcription"
-        detail={machine.whisper_server ? (ready ? `whisper.cpp · ${ready} model${ready > 1 ? "s" : ""} ready` : "whisper.cpp · no model yet") : "Not installed"}
-      />
-      <Found ok={machine.voices.length > 0} name="Voices" detail={`${machine.voices.length} on this ${COMPUTER}`} />
-      <Found ok={!!machine.agent_desktop} name="agent-desktop" detail={machine.agent_desktop || "Not installed"} />
+    <>
+      <div className="found-head">
+        {agents ? `${agents} agent${agents > 1 ? "s" : ""} found on this ${COMPUTER}` : `No agent on this ${COMPUTER} yet. The next step says how to get one.`}
+      </div>
+      <div className="found-grid">
+        {machine.harnesses.map((h) => (
+          <Found key={h.id} ok={h.installed} name={h.name} detail={h.installed ? h.version || "Installed" : "Not installed"} />
+        ))}
+        <Found
+          ok={machine.whisper_server}
+          name="Speech to text"
+          detail={machine.whisper_server ? (ready ? `Whisper · ${ready} model${ready > 1 ? "s" : ""}` : "Whisper · no model yet") : "Not installed"}
+        />
+        <Found ok={machine.voices.length > 0} name="Voices" detail={`${machine.voices.length} on this ${COMPUTER}`} />
+      </div>
+    </>
+  );
+}
+
+/** The last step: how to call him, and things to try. */
+function Ready() {
+  const talkKey = useStore((s) => s.settings.talkKey);
+  const keys = keysOf(talkKey);
+  return (
+    <div className="ready">
+      <div className="ready-key">
+        <span className="ready-label">Hold to talk, from any app</span>
+        <span className="ready-keys">
+          {keys.length ? keys.map((k, i) => <kbd key={i}>{k}</kbd>) : <span className="hint">Choose a key in Settings, Shortcuts</span>}
+        </span>
+      </div>
+      <div className="ready-label">Things to try</div>
+      <div className="tries">
+        {[
+          ["Open the calculator and work out 37 times 24", "He clicks the keys himself"],
+          ["Mark the total on this page and explain it", "He draws on the screen"],
+          ["Write to Dana that I'm on my way", "He asks before anything is sent"],
+        ].map(([said, what]) => (
+          <div className="try" key={said}>
+            <span className="try-said">“{said}”</span>
+            <span className="try-what">{what}</span>
+          </div>
+        ))}
+      </div>
     </div>
   );
 }
 
-const STEPS: { title: string; lead: string; body: () => ReactNode }[] = [
+interface Step {
+  id: string;
+  name: string;
+  title: string;
+  lead: string;
+  icon: ReactNode;
+  body: () => ReactNode;
+}
+const STEPS: Step[] = [
   {
-    title: "Meet George",
-    lead: `A personal assistant for your ${COMPUTER}, running on the agents you already have. Here's what it found.`,
+    id: "hello",
+    name: "Hello",
+    title: "Hi, I'm George.",
+    lead: `Say what you want, and I do it in the apps on your ${COMPUTER}: I look at the screen, then click, type and scroll while you watch. I think with the AI agent you already have, on your own account.`,
+    icon: <George size={18} />,
     body: () => <Welcome />,
   },
-  { title: "How should George hear you?", lead: "Talk instead of typing. Pick where your voice gets turned into text.", body: () => <ListenPanel /> },
-  { title: "Should George talk back?", lead: "Pick a voice for reading answers aloud, or keep them in writing.", body: () => <SpeakPanel /> },
-  { title: "Who does the thinking?", lead: `George works through an agent installed on your ${COMPUTER}, using your own account.`, body: () => <HarnessPanel /> },
-  { title: "Should it use your screen?", lead: "George can work inside your apps the way you do: look, click and type. It's off until you turn it on.", body: () => <DesktopPanel /> },
+  {
+    id: "agent",
+    name: "Thinking",
+    title: "Who does the thinking?",
+    lead: `Pick the agent I work through. You can switch at any time, even in the middle of a conversation.`,
+    icon: <IconArrowUp size={17} />,
+    body: () => <HarnessPanel />,
+  },
+  {
+    id: "listen",
+    name: "Listening",
+    title: "How will you talk to me?",
+    lead: "Hold a key while you speak, or just say “Hey George”. Your voice can become text right here, offline.",
+    icon: <IconMic size={17} />,
+    body: () => <ListenPanel />,
+  },
+  { id: "voice", name: "Voice", title: "Should I answer aloud?", lead: "Pick a voice for reading answers, or keep them in writing.", icon: <IconSpeaker size={17} />, body: () => <SpeakPanel /> },
+  {
+    id: "screen",
+    name: "Your screen",
+    title: "May I use your screen?",
+    lead: "To work in your apps I need to see the screen and use the mouse and keyboard. It's off until you turn it on.",
+    icon: <IconScreen size={17} />,
+    body: () => <DesktopPanel />,
+  },
+  { id: "ready", name: "Ready", title: "You're all set.", lead: "Everything here can be changed later, in Settings.", icon: <IconCheck size={17} />, body: () => <Ready /> },
 ];
 
 export function Onboarding() {
   const [step, setStep] = useState(0);
   const machine = useStore((s) => s.machine);
   const setSetting = useStore((s) => s.setSetting);
+  const page = useRef<HTMLDivElement>(null);
   const last = step === STEPS.length - 1;
+  const current = STEPS[step];
 
   // Sensible starting choices from what's on the machine.
   useEffect(() => {
@@ -75,23 +157,46 @@ export function Onboarding() {
       if (m.language === "he") st.setSetting("sttModel", ready?.id ?? "hebrew");
     });
   }, []);
+  useEffect(() => void page.current?.scrollTo(0, 0), [step]);
 
-  const blocked = !machine || (step === 3 && installedHarnesses(machine).length === 0);
-  const current = STEPS[step];
+  const blocked = !machine || (current.id === "agent" && installedHarnesses(machine).length === 0);
+  const go = (to: number) => to <= step && setStep(to);
   return (
-    <div className="onboarding" data-tauri-drag-region>
-      <div className="onboard-card">
-        <div className="onboard-mark">
-          <George size={84} alive />
+    <div className="onboarding">
+      <aside className="onboard-rail" data-tauri-drag-region>
+        <div className="onboard-brand" data-tauri-drag-region>
+          {current.id === "hello" || current.id === "ready" ? <George size={44} alive /> : <Listening size={44} hearing={false} />}
+          <span>George</span>
         </div>
-        <h1>{current.title}</h1>
-        <p className="onboard-lead">{current.lead}</p>
-        <div className="onboard-body">{current.body()}</div>
-        <div className="onboard-foot">
-          <div className="dots" aria-label={`Step ${step + 1} of ${STEPS.length}`}>
-            {STEPS.map((_, i) => (
-              <span key={i} className={i === step ? "on" : i < step ? "past" : ""} />
-            ))}
+        <ol className="onboard-steps">
+          {STEPS.map((s, i) => (
+            <li key={s.id}>
+              <button className={i === step ? "on" : i < step ? "past" : ""} disabled={i > step} aria-current={i === step ? "step" : undefined} onClick={() => go(i)}>
+                <span className="onboard-num">{i < step ? <IconCheck size={13} /> : i + 1}</span>
+                {s.name}
+              </button>
+            </li>
+          ))}
+        </ol>
+        <p className="onboard-note">Nothing is sent anywhere while you set up.</p>
+      </aside>
+      <main className="onboard-main" ref={page}>
+        <div className={"onboard-page" + (current.id === "hello" ? " hello" : "")} key={current.id}>
+          {current.id === "hello" && (
+            <div className="onboard-hero">
+              <George size={132} alive />
+            </div>
+          )}
+          <div className="onboard-kicker">
+            Step {step + 1} of {STEPS.length}
+          </div>
+          <h1>{current.title}</h1>
+          <p className="onboard-lead">{current.lead}</p>
+          <div className="onboard-body">{current.body()}</div>
+        </div>
+        <footer className="onboard-foot">
+          <div className="onboard-progress" aria-hidden>
+            <span style={{ width: `${((step + 1) / STEPS.length) * 100}%` }} />
           </div>
           <div className="onboard-actions">
             {step > 0 && (
@@ -99,16 +204,12 @@ export function Onboarding() {
                 Back
               </button>
             )}
-            <button
-              className="btn primary"
-              disabled={blocked}
-              onClick={() => (last ? setSetting("onboarded", true) : setStep(step + 1))}
-            >
-              {last ? "Start chatting" : "Continue"}
+            <button className="btn primary big" disabled={blocked} onClick={() => (last ? setSetting("onboarded", true) : setStep(step + 1))}>
+              {last ? "Start" : step === 0 ? "Let's set up" : "Continue"}
             </button>
           </div>
-        </div>
-      </div>
+        </footer>
+      </main>
     </div>
   );
 }
