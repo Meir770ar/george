@@ -10,6 +10,7 @@ import { useEar } from "../lib/hands";
 import { IconArrowUp, IconCheck, IconMic, IconScreen, IconSpeaker } from "./icons";
 import { George } from "./George";
 import { Listening } from "./Listening";
+import { t, useLanguage } from "../i18n";
 
 /** One thing found on the computer, as a tile. */
 function Found({ ok, name, detail }: { ok: boolean; name: string; detail: string }) {
@@ -30,7 +31,7 @@ function Welcome() {
   if (!machine) {
     return (
       <div className="scanning">
-        <span className="spinner" /> Looking at what's on this {COMPUTER}…
+        <span className="spinner" /> {t("Looking at what's on this {computer}…", { computer: COMPUTER })}
       </div>
     );
   }
@@ -39,18 +40,30 @@ function Welcome() {
   return (
     <>
       <div className="found-head">
-        {agents ? `${agents} agent${agents > 1 ? "s" : ""} found on this ${COMPUTER}` : `No agent on this ${COMPUTER} yet. The next step says how to get one.`}
+        {agents
+          ? agents > 1
+            ? t("{n} agents found on this {computer}", { n: agents, computer: COMPUTER })
+            : t("1 agent found on this {computer}", { computer: COMPUTER })
+          : t("No agent on this {computer} yet. The next step says how to get one.", { computer: COMPUTER })}
       </div>
       <div className="found-grid">
         {machine.harnesses.map((h) => (
-          <Found key={h.id} ok={h.installed} name={h.name} detail={h.installed ? h.version || "Installed" : "Not installed"} />
+          <Found key={h.id} ok={h.installed} name={h.name} detail={h.installed ? h.version || t("Installed") : t("Not installed")} />
         ))}
         <Found
           ok={machine.whisper_server}
-          name="Speech to text"
-          detail={machine.whisper_server ? (ready ? `Whisper · ${ready} model${ready > 1 ? "s" : ""}` : "Whisper · no model yet") : "Not installed"}
+          name={t("Speech to text")}
+          detail={
+            machine.whisper_server
+              ? ready
+                ? ready > 1
+                  ? t("Whisper · {n} models", { n: ready })
+                  : t("Whisper · 1 model")
+                : t("Whisper · no model yet")
+              : t("Not installed")
+          }
         />
-        <Found ok={machine.voices.length > 0} name="Voices" detail={`${machine.voices.length} on this ${COMPUTER}`} />
+        <Found ok={machine.voices.length > 0} name={t("Voices")} detail={t("{n} on this {computer}", { n: machine.voices.length, computer: COMPUTER })} />
       </div>
     </>
   );
@@ -91,7 +104,7 @@ function TryIt() {
   if (!canHear) {
     return (
       <div className="tryit">
-        <p className="hint">Listening isn't set up, so there's nothing to try yet. Go back to Listening, or carry on and type to George instead.</p>
+        <p className="hint">{t("Listening isn't set up, so there's nothing to try yet. Go back to Listening, or carry on and type to George instead.")}</p>
       </div>
     );
   }
@@ -99,28 +112,28 @@ function TryIt() {
     <div className="tryit">
       <div className="tryit-how">
         <div className="tryit-way">
-          <span className="ready-label">Hold</span>
+          <span className="ready-label">{t("Hold")}</span>
           <span className="ready-keys">{keys.map((k, i) => <kbd key={i}>{k}</kbd>)}</span>
-          <span className="ready-label">and say</span>
-          <span className="tryit-said">“{say}”</span>
+          <span className="ready-label">{t("and say")}</span>
+          <span className="tryit-said">“{t(say)}”</span>
         </div>
         {handsFree && (
           <div className="tryit-way">
-            <span className="ready-label">or just say</span>
-            <span className="tryit-said">“Hey George, {say[0].toLowerCase() + say.slice(1)}”</span>
+            <span className="ready-label">{t("or just say")}</span>
+            <span className="tryit-said">“{t("Hey George, open Calculator")}”</span>
           </div>
         )}
       </div>
       <div className={"tryit-live " + stage}>
         <Listening size={64} hearing={stage === "listening"} />
         <ol className="tryit-stages">
-          <li className={stage !== "waiting" ? "on" : ""}>{stage === "waiting" ? "Waiting for you…" : "Listening"}</li>
-          <li className={heard || stage === "writing" ? "on" : ""}>{heard ? <>Heard “{heard}”</> : "Writing down what you said"}</li>
-          <li className={heard ? "on" : ""}>{done ? <>{done}</> : "Doing it"}</li>
+          <li className={stage !== "waiting" ? "on" : ""}>{stage === "waiting" ? t("Waiting for you…") : t("Listening")}</li>
+          <li className={heard || stage === "writing" ? "on" : ""}>{heard ? <>{t("Heard “{heard}”", { heard })}</> : t("Writing down what you said")}</li>
+          <li className={heard ? "on" : ""}>{done ? <>{t(done)}</> : t("Doing it")}</li>
         </ol>
         {done && (
           <div className="tryit-ok">
-            <IconCheck size={16} /> It works. Press Continue.
+            <IconCheck size={16} /> {t("It works. Press Continue.")}
           </div>
         )}
       </div>
@@ -135,12 +148,12 @@ function Ready() {
   return (
     <div className="ready">
       <div className="ready-key">
-        <span className="ready-label">Hold to talk, from any app</span>
+        <span className="ready-label">{t("Hold to talk, from any app")}</span>
         <span className="ready-keys">
-          {keys.length ? keys.map((k, i) => <kbd key={i}>{k}</kbd>) : <span className="hint">Choose a key in Settings, Shortcuts</span>}
+          {keys.length ? keys.map((k, i) => <kbd key={i}>{k}</kbd>) : <span className="hint">{t("Choose a key in Settings, Shortcuts")}</span>}
         </span>
       </div>
-      <div className="ready-label">Things to try</div>
+      <div className="ready-label">{t("Things to try")}</div>
       <div className="tries">
         {[
           ["Open the calculator and work out 37 times 24", "He clicks the keys himself"],
@@ -148,8 +161,8 @@ function Ready() {
           ["Write to Dana that I'm on my way", "He asks before anything is sent"],
         ].map(([said, what]) => (
           <div className="try" key={said}>
-            <span className="try-said">“{said}”</span>
-            <span className="try-what">{what}</span>
+            <span className="try-said">“{t(said)}”</span>
+            <span className="try-what">{t(what)}</span>
           </div>
         ))}
       </div>
@@ -157,6 +170,7 @@ function Ready() {
   );
 }
 
+/** Names, titles and leads are English keys, translated where they are shown. */
 interface Step {
   id: string;
   name: string;
@@ -170,7 +184,7 @@ const STEPS: Step[] = [
     id: "hello",
     name: "Hello",
     title: "Hi, I'm George.",
-    lead: `Say what you want, and I do it in the apps on your ${COMPUTER}: I look at the screen, then click, type and scroll while you watch. I think with the AI agent you already have, on your own account.`,
+    lead: "Say what you want, and I do it in the apps on your {computer}: I look at the screen, then click, type and scroll while you watch. I think with the AI agent you already have, on your own account.",
     icon: <George size={18} />,
     body: () => <Welcome />,
   },
@@ -178,7 +192,7 @@ const STEPS: Step[] = [
     id: "agent",
     name: "Thinking",
     title: "Who does the thinking?",
-    lead: `Pick the agent I work through. You can switch at any time, even in the middle of a conversation.`,
+    lead: "Pick the agent I work through. You can switch at any time, even in the middle of a conversation.",
     icon: <IconArrowUp size={17} />,
     body: () => <HarnessPanel />,
   },
@@ -211,6 +225,7 @@ const STEPS: Step[] = [
 ];
 
 export function Onboarding() {
+  useLanguage();
   const [step, setStep] = useState(0);
   const machine = useStore((s) => s.machine);
   const setSetting = useStore((s) => s.setSetting);
@@ -249,12 +264,12 @@ export function Onboarding() {
             <li key={s.id}>
               <button className={i === step ? "on" : i < step ? "past" : ""} disabled={i > step} aria-current={i === step ? "step" : undefined} onClick={() => go(i)}>
                 <span className="onboard-num">{i < step ? <IconCheck size={13} /> : i + 1}</span>
-                {s.name}
+                {t(s.name)}
               </button>
             </li>
           ))}
         </ol>
-        <p className="onboard-note">Nothing is sent anywhere while you set up.</p>
+        <p className="onboard-note">{t("Nothing is sent anywhere while you set up.")}</p>
       </aside>
       <main className="onboard-main" ref={page}>
         <div className={"onboard-page" + (current.id === "hello" ? " hello" : "")} key={current.id}>
@@ -264,10 +279,10 @@ export function Onboarding() {
             </div>
           )}
           <div className="onboard-kicker">
-            Step {step + 1} of {STEPS.length}
+            {t("Step {n} of {total}", { n: step + 1, total: STEPS.length })}
           </div>
-          <h1>{current.title}</h1>
-          <p className="onboard-lead">{current.lead}</p>
+          <h1>{t(current.title)}</h1>
+          <p className="onboard-lead">{t(current.lead, { computer: COMPUTER })}</p>
           <div className="onboard-body">{current.body()}</div>
         </div>
         <footer className="onboard-foot">
@@ -277,11 +292,11 @@ export function Onboarding() {
           <div className="onboard-actions">
             {step > 0 && (
               <button className="btn ghost" onClick={() => setStep(step - 1)}>
-                Back
+                {t("Back")}
               </button>
             )}
             <button className="btn primary big" disabled={blocked} onClick={() => (last ? setSetting("onboarded", true) : setStep(step + 1))}>
-              {last ? "Start" : step === 0 ? "Let's set up" : "Continue"}
+              {last ? t("Start") : step === 0 ? t("Let's set up") : t("Continue")}
             </button>
           </div>
         </footer>

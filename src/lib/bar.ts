@@ -7,6 +7,7 @@ import { useConfirm } from "./confirm";
 import { useEar } from "./hands";
 import { elapsed, useRecording } from "./recording";
 import type { ToolPart } from "../types";
+import { t } from "../i18n";
 
 /** What the bar shows. Sent from the main window, which is where everything happens. */
 export interface BarState {
@@ -52,8 +53,8 @@ export function current(): BarState {
   // Recording what the user does: up until they stop it, whatever else is going on.
   const rec = useRecording.getState();
   if (rec.active) {
-    const steps = rec.steps === 1 ? "1 step" : `${rec.steps} steps`;
-    return { ...base, phase: "recording", key: "recording", text: `Recording · ${steps} · ${elapsed(rec.since)}` };
+    const steps = rec.steps === 1 ? t("1 step") : t("{n} steps", { n: rec.steps });
+    return { ...base, phase: "recording", key: "recording", text: `${t("Recording")} · ${steps} · ${elapsed(rec.since)}` };
   }
   const busyId = busyConversation();
   if (busyId) lastBusy = busyId;
@@ -77,7 +78,7 @@ export function current(): BarState {
     const writing = last.parts[last.parts.length - 1]?.kind === "text" && text;
     return writing ? { ...now, phase: "answer", text } : { ...now, phase: "thinking" };
   }
-  return { ...base, watched, phase: "answer", key: last.id, text: text || last.error || "" };
+  return { ...base, watched, phase: "answer", key: last.id, text: text || (last.error ? t(last.error) : "") };
 }
 
 /** The chat an agent is working in: the open one first, else any other. */

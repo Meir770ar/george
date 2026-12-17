@@ -1,4 +1,5 @@
 import { invoke } from "@tauri-apps/api/core";
+import { t } from "../i18n";
 import { COMPUTER } from "./system";
 import { listen } from "@tauri-apps/api/event";
 import { create } from "zustand";
@@ -54,10 +55,10 @@ export async function startRecording(): Promise<void> {
   try {
     const missing = await invoke<string>("recording_start");
     useRecording.setState({ note: missing });
-    if (missing) flash(missing);
+    if (missing) flash(t(missing));
   } catch (e) {
     useRecording.setState({ note: String(e) });
-    flash(String(e));
+    flash(t(String(e)));
   } finally {
     useRecording.setState({ busy: false });
   }
@@ -79,7 +80,7 @@ export async function stopRecording(spoken = false): Promise<void> {
     const { folder, steps, text } = await invoke<{ folder: string; steps: number; text: string }>("recording_stop");
     if (!steps) {
       useRecording.setState({ note: "Nothing was recorded." });
-      return flash("Nothing was recorded.");
+      return flash(t("Nothing was recorded."));
     }
     const st = useStore.getState();
     if (st.activeId !== from && (from === null || st.conversations.some((c) => c.id === from))) st.openConversation(from);
@@ -97,7 +98,7 @@ export async function stopRecording(spoken = false): Promise<void> {
     });
   } catch (e) {
     useRecording.setState({ note: String(e) });
-    flash(String(e));
+    flash(t(String(e)));
   } finally {
     useRecording.setState({ busy: false });
   }

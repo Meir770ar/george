@@ -1,6 +1,6 @@
 import { invoke } from "@tauri-apps/api/core";
 import { create } from "zustand";
-import { setLanguage } from "./i18n";
+import { setLanguage, t } from "./i18n";
 import type { AgentModel, Conversation, HarnessId, Machine, Message, Offer, Routine, Settings } from "./types";
 
 const SETTINGS_KEY = "george.settings";
@@ -246,7 +246,7 @@ export function companyOf(s: Pick<State, "machine" | "offers" | "settings">): st
   const { harness } = s.settings;
   if (harness !== "opencode") return { claude: "Anthropic", codex: "OpenAI", grok: "xAI", gemini: "Google" }[harness];
   const provider = pickedModel(s, harness)?.provider;
-  return provider ? `${provider} (through OpenCode)` : "the company whose model OpenCode uses";
+  return provider ? t("{provider} (through OpenCode)", { provider }) : t("the company whose model OpenCode uses");
 }
 
 /** Whether requests go to the live loop first. It runs on the

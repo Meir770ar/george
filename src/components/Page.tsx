@@ -4,6 +4,7 @@ import { getCurrentWindow } from "@tauri-apps/api/window";
 import { listen } from "@tauri-apps/api/event";
 import { George } from "./George";
 import { IconCheck, IconX } from "./icons";
+import { t } from "../i18n";
 
 /** What a page may do: run its own scripts, and reach nothing outside itself. The same
  *  rules as `page::RULES`, which saved pages keep. */
@@ -40,7 +41,7 @@ export function Page() {
         setProblem("");
         setSaved(path.split(/[\\/]/).pop() ?? path);
       },
-      (e) => setProblem(String(e)),
+      (e) => setProblem(t(String(e))),
     );
 
   return (
@@ -49,20 +50,20 @@ export function Page() {
         <span className="page-title" data-tauri-drag-region title={page?.title}>
           {building ? (
             <span className="page-building">
-              <George size={18} alive /> <span>Building the page<span className="page-dots" /></span>
+              <George size={18} alive /> <span>{t("Building the page")}<span className="page-dots" /></span>
             </span>
           ) : saved ? (
             <>
-              <IconCheck size={13} /> Saved in Documents, George
+              <IconCheck size={13} /> {t("Saved in Documents, George")}
             </>
           ) : (
             problem || page?.title || ""
           )}
         </span>
         <button className="page-save" disabled={building} onClick={() => void save()}>
-          Save
+          {t("Save")}
         </button>
-        <button className="page-close" aria-label="Close" onClick={() => void invoke("page_close")}>
+        <button className="page-close" aria-label={t("Close")} onClick={() => void invoke("page_close")}>
           <IconX size={14} />
         </button>
       </header>

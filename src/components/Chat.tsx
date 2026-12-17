@@ -29,6 +29,7 @@ import {
   IconX,
 } from "./icons";
 import { George } from "./George";
+import { isRtl, t } from "../i18n";
 
 /* ── Who answers ─────────────────────────────────────────────────────── */
 
@@ -84,7 +85,7 @@ function HarnessPicker() {
               >
                 <span className="menu-text">
                   <span className="menu-title">{HARNESS_NAMES[id]}</span>
-                  <span className="menu-note">{!installed ? `Not installed on this ${COMPUTER}` : signedOut({ offers }, id) ? "Not signed in. See Settings, Assistant" : HARNESS_NOTES[id]}</span>
+                  <span className="menu-note">{!installed ? t("Not installed on this {computer}", { computer: COMPUTER }) : signedOut({ offers }, id) ? t("Not signed in. See Settings, Assistant") : t(HARNESS_NOTES[id])}</span>
                 </span>
                 {harness === id && installed && <IconCheck size={17} />}
               </button>
@@ -98,7 +99,7 @@ function HarnessPicker() {
               setOpen(false);
             }}
           >
-            <span className="menu-title">Settings…</span>
+            <span className="menu-title">{t("Settings…")}</span>
           </button>
         </div>
       )}
@@ -150,14 +151,14 @@ function Dropdown({
             <input
               className="field menu-find"
               autoFocus
-              placeholder="Find a model"
-              aria-label="Find a model"
+              placeholder={t("Find a model")}
+              aria-label={t("Find a model")}
               spellCheck={false}
               value={find}
               onChange={(e) => setFind(e.target.value)}
             />
           )}
-          {shown.length === 0 && <div className="menu-head">Nothing by that name</div>}
+          {shown.length === 0 && <div className="menu-head">{t("Nothing by that name")}</div>}
           {shown.map((o, i) => (
             <Fragment key={o.id}>
               {o.group && o.group !== shown[i - 1]?.group && <div className="menu-head">{o.group}</div>}
@@ -202,8 +203,8 @@ function EarSwitch() {
   const awake = useEar((s) => s.state === "awake");
   if (!able)
     return (
-      <button className="chip screen-switch" data-tour="hey" title="Talk with no key: say “Hey George”. Click to set it up." onClick={() => useStore.setState({ settingsOpen: true, settingsAt: "Listening" })}>
-        <span className="screen-dot" /> Hey George
+      <button className="chip screen-switch" data-tour="hey" title={t("Talk with no key: say “Hey George”. Click to set it up.")} onClick={() => useStore.setState({ settingsOpen: true, settingsAt: "Listening" })}>
+        <span className="screen-dot" /> {t("Hey George")}
       </button>
     );
   return (
@@ -211,12 +212,12 @@ function EarSwitch() {
       className={"chip screen-switch" + (on ? " on" : "")}
       role="switch"
       aria-checked={on}
-      aria-label="Listen for Hey George"
+      aria-label={t("Listen for Hey George")}
       data-tour="hey"
-      title={on ? "The microphone is on, waiting for “Hey George”. Click to go back to holding a key." : "Talk with no key: say “Hey George”. Click to turn on."}
+      title={on ? t("The microphone is on, waiting for “Hey George”. Click to go back to holding a key.") : t("Talk with no key: say “Hey George”. Click to turn on.")}
       onClick={() => useStore.getState().setSetting("handsFree", !on)}
     >
-      <span className="screen-dot" /> {on && awake ? "Listening" : "Hey George"}
+      <span className="screen-dot" /> {on && awake ? t("Listening") : t("Hey George")}
     </button>
   );
 }
@@ -229,9 +230,9 @@ function BuddySwitch() {
       className={"round ghost cursor-switch" + (on ? "" : " off")}
       role="switch"
       aria-checked={on}
-      aria-label="George by the pointer"
+      aria-label={t("George by the pointer")}
       data-tour="buddy"
-      title={on ? "A small George follows your pointer in every app. Click to hide it." : "Show a small George by your pointer in every app."}
+      title={on ? t("A small George follows your pointer in every app. Click to hide it.") : t("Show a small George by your pointer in every app.")}
       onClick={() => useStore.getState().setSetting("buddy", !on)}
     >
       <IconCursor size={19} off={!on} />
@@ -249,13 +250,13 @@ function ScreenSwitch() {
       className={"chip screen-switch" + (on ? " on" : "")}
       role="switch"
       aria-checked={on}
-      aria-label="Work on the screen"
+      aria-label={t("Work on the screen")}
       data-tour="screen"
       disabled={blind}
-      title={blind ? "The model you picked can't see pictures. Pick another to work on the screen." : on ? `George can see and use your screen. Pictures of it go to ${company} while it works. Click to turn off.` : `Let George see and use your screen. Pictures of it will go to ${company} while it works.`}
+      title={blind ? t("The model you picked can't see pictures. Pick another to work on the screen.") : on ? t("George can see and use your screen. Pictures of it go to {company} while it works. Click to turn off.", { company }) : t("Let George see and use your screen. Pictures of it will go to {company} while it works.", { company })}
       onClick={() => useStore.getState().setSetting("desktop", !on)}
     >
-      <span className="screen-dot" /> Screen {on ? "on" : "off"}
+      <span className="screen-dot" /> {on ? t("Screen on") : t("Screen off")}
     </button>
   );
 }
@@ -274,21 +275,21 @@ function ModelControls() {
   };
   // A model picked before that the list doesn't know stays selectable.
   const modelOptions = [
-    { id: "", name: "Default", note: `Whatever ${HARNESS_NAMES[harness]} is set to use` },
+    { id: "", name: t("Default"), note: t("Whatever {harness} is set to use", { harness: HARNESS_NAMES[harness] }) },
     // Small models answer fast and miss small buttons: in a test, two tasks in six.
     ...models.map((m) => ({
       id: m.id,
       name: m.name,
       group: m.provider || undefined,
-      note: !wantsScreen ? undefined : m.blind ? "Can't see the screen" : /haiku|luna/i.test(m.id) ? "Quick, but may miss buttons on the screen" : undefined,
+      note: !wantsScreen ? undefined : m.blind ? t("Can't see the screen") : /haiku|luna/i.test(m.id) ? t("Quick, but may miss buttons on the screen") : undefined,
     })),
     ...(model && !picked ? [{ id: model, name: model }] : []),
   ];
   // What OpenCode's own default is, isn't known here.
   const levels = (picked ?? (harness === "opencode" ? undefined : models[0]))?.efforts ?? [];
   const effortOptions = [
-    { id: "", name: "Default", note: "The model's own setting" },
-    ...levels.map((e) => ({ id: e, name: EFFORT_NAMES[e]?.[0] ?? e, note: EFFORT_NAMES[e]?.[1] })),
+    { id: "", name: t("Default"), note: t("The model's own setting") },
+    ...levels.map((e) => ({ id: e, name: EFFORT_NAMES[e] ? t(EFFORT_NAMES[e][0]) : e, note: EFFORT_NAMES[e] ? t(EFFORT_NAMES[e][1]) : undefined })),
   ];
   // An effort the newly picked model doesn't take falls back to its default.
   useEffect(() => {
@@ -298,16 +299,16 @@ function ModelControls() {
   return (
     <div className="chips" data-tour="model">
       <Dropdown
-        title="Model"
-        label={picked?.name ?? (model || `${HARNESS_NAMES[harness]} · Default`)}
+        title={t("Model")}
+        label={picked?.name ?? (model || `${HARNESS_NAMES[harness]} · ${t("Default")}`)}
         value={model}
         options={modelOptions}
         onPick={(id) => set("models", id)}
       />
       {levels.length > 0 && (
         <Dropdown
-          title="Effort"
-          label={effort ? (EFFORT_NAMES[effort]?.[0] ?? effort) : "Effort"}
+          title={t("Effort")}
+          label={effort ? (EFFORT_NAMES[effort] ? t(EFFORT_NAMES[effort][0]) : effort) : t("Effort")}
           value={effort}
           options={effortOptions}
           onPick={(id) => set("efforts", id)}
@@ -338,7 +339,7 @@ function CodeBlock({ children }: { children?: ReactNode }) {
             setTimeout(() => setCopied(false), 1400);
           }}
         >
-          {copied ? <IconCheck size={14} /> : <IconCopy size={14} />} {copied ? "Copied" : "Copy"}
+          {copied ? <IconCheck size={14} /> : <IconCopy size={14} />} {copied ? t("Copied") : t("Copy")}
         </button>
       </div>
       <pre ref={ref}>{children}</pre>
@@ -354,10 +355,10 @@ function Cut({ path }: { path: string }) {
   useEffect(() => {
     void invoke<string>("cut_read", { path }).then(setSrc, () => setGone(true));
   }, [path]);
-  if (gone) return <div className="cut-gone">The picture isn't there any more</div>;
+  if (gone) return <div className="cut-gone">{t("The picture isn't there any more")}</div>;
   return (
     <div className="cut">
-      {src && <img src={src} alt="A part of the screen" />}
+      {src && <img src={src} alt={t("A part of the screen")} />}
       <div className="cut-actions">
         <button
           className="btn small"
@@ -368,10 +369,10 @@ function Cut({ path }: { path: string }) {
             }, () => setGone(true))
           }
         >
-          {copied ? "Copied" : "Copy"}
+          {copied ? t("Copied") : t("Copy")}
         </button>
         <button className="btn small" onClick={() => void invoke("cut_reveal", { path }).catch(() => setGone(true))}>
-          {WINDOWS ? "Show in folder" : "Show in Finder"}
+          {WINDOWS ? t("Show in folder") : t("Show in Finder")}
         </button>
       </div>
     </div>
@@ -399,9 +400,9 @@ const TOOL_VERBS: Record<string, [string, string]> = {
 
 function toolLine(tool: ToolPart): string {
   const verbs = TOOL_VERBS[tool.name];
-  const verb = verbs ? verbs[tool.status === "running" ? 0 : 1] : tool.name;
+  const verb = verbs ? t(verbs[tool.status === "running" ? 0 : 1]) : tool.name;
   const detail = tool.detail.split("\n")[0];
-  if (tool.status === "error") return `Didn't work: ${detail || tool.name}`;
+  if (tool.status === "error") return t("Didn't work: {what}", { what: detail || tool.name });
   return detail ? `${verb} ${detail}`.trim() : verb;
 }
 
@@ -415,14 +416,22 @@ function Activity({ tools, live }: { tools: ToolPart[]; live: boolean }) {
     ? toolLine(current)
     : tools.length === 1
       ? toolLine(current)
-      : `Worked through ${tools.length} steps${failed ? ` · ${failed} failed` : ""}`;
+      : t("Worked through {n} steps", { n: tools.length }) + (failed ? ` · ${failed === 1 ? t("1 failed") : t("{n} failed", { n: failed })}` : "");
   return (
     <div className="activity">
       <button className={"activity-line" + (busy ? " busy" : "") + (!busy && tools.length === 1 && failed ? " failed" : "")} onClick={() => setOpen(!open)} aria-expanded={open}>
         <span className="activity-text" dir="auto">
           {summary}
         </span>
-        {tools.length > 1 && (open ? <IconChevronDown size={14} /> : <IconChevronRight size={14} />)}
+        {tools.length > 1 &&
+          (open ? (
+            <IconChevronDown size={14} />
+          ) : (
+            // The folded chevron points the way the text reads.
+            <span style={{ display: "inline-flex", transform: isRtl() ? "scaleX(-1)" : undefined }}>
+              <IconChevronRight size={14} />
+            </span>
+          ))}
       </button>
       {open && tools.length > 1 && (
         <div className="activity-steps">
@@ -456,14 +465,13 @@ function AccessNote() {
   return (
     <div className="access-note">
       <div>
-        <div className="access-title">George isn't allowed to run commands yet</div>
+        <div className="access-title">{t("George isn't allowed to run commands yet")}</div>
         <div className="access-text">
-          Allow it to act without asking and send the request again. It will be able to run any command on this {COMPUTER} with no
-          confirmation.
+          {t("Allow it to act without asking and send the request again. It will be able to run any command on this {computer} with no confirmation.", { computer: COMPUTER })}
         </div>
       </div>
       <button className="btn small" onClick={() => useStore.getState().setSetting("fullAccess", true)}>
-        Allow
+        {t("Allow")}
       </button>
     </div>
   );
@@ -493,7 +501,7 @@ function AssistantMessage({ message, live, thinking, last }: { message: Message;
               components={{
                 pre: ({ children }) => <CodeBlock>{children}</CodeBlock>,
                 // Never fetched: an address alone can carry off what the agent knows.
-                img: ({ alt, src }) => <span className="img-note">[{alt || "image"}: {String(src ?? "").slice(0, 120)}]</span>,
+                img: ({ alt, src }) => <span className="img-note">[{alt || t("image")}: {String(src ?? "").slice(0, 120)}]</span>,
                 a: ({ href, children }) => (
                   <a
                     href={href}
@@ -514,17 +522,17 @@ function AssistantMessage({ message, live, thinking, last }: { message: Message;
         ),
       )}
       {live && thinking && (
-        <div className="thinking" aria-label="Thinking">
+        <div className="thinking" aria-label={t("Thinking")}>
           <span className="thinking-dot" />
         </div>
       )}
-      {message.error && <div className="msg-error">{message.error}</div>}
-      {message.stopped && <div className="msg-note">Stopped</div>}
+      {message.error && <div className="msg-error">{t(message.error)}</div>}
+      {message.stopped && <div className="msg-note">{t("Stopped")}</div>}
       {refused && <AccessNote />}
       {!live && text && (
         <div className="msg-actions">
           <button
-            title="Copy"
+            title={t("Copy")}
             onClick={() => {
               void navigator.clipboard.writeText(text);
               setCopied(true);
@@ -534,11 +542,11 @@ function AssistantMessage({ message, live, thinking, last }: { message: Message;
             {copied ? <IconCheck size={16} /> : <IconCopy size={16} />}
           </button>
           {hasVoice && (
-            <button title={speaking ? "Stop reading" : "Read aloud"} onClick={() => (speaking ? stopSpeaking() : void speak(text, message.id))}>
+            <button title={speaking ? t("Stop reading") : t("Read aloud")} onClick={() => (speaking ? stopSpeaking() : void speak(text, message.id))}>
               {speaking ? <IconStop size={16} /> : <IconSpeaker size={16} />}
             </button>
           )}
-          <span className="msg-by">{message.by ? `${message.by}, live` : harnessLabel(message.harness)}</span>
+          <span className="msg-by">{message.by ? t("{name}, live", { name: message.by }) : harnessLabel(message.harness)}</span>
         </div>
       )}
     </div>
@@ -582,7 +590,7 @@ function Messages({ conversationId }: { conversationId: string }) {
               <div className="bubble" dir="auto">
                 {messageText(m)}
               </div>
-              {m.stopped && <div className="msg-note">Not sent</div>}
+              {m.stopped && <div className="msg-note">{t("Not sent")}</div>}
             </div>
           ) : (
             <AssistantMessage key={m.id} message={m} live={live && i === list.length - 1} thinking={thinking} last={i === list.length - 1} />
@@ -593,7 +601,7 @@ function Messages({ conversationId }: { conversationId: string }) {
             <div className="bubble" dir="auto">
               {text}
             </div>
-            <div className="msg-note">Next, when this is done</div>
+            <div className="msg-note">{t("Next, when this is done")}</div>
           </div>
         ))}
       </div>
@@ -611,23 +619,23 @@ function RecordingStrip() {
     const timer = setInterval(() => tick((n) => n + 1), 1000);
     return () => clearInterval(timer);
   }, [active]);
-  if (!active) return note ? <div className="composer-error">{note}</div> : null;
+  if (!active) return note ? <div className="composer-error">{t(note)}</div> : null;
   return (
     <div className="recording-strip">
       <span className="rec-dot" />
       <div className="recording-text">
         <div>
-          Recording · {steps === 1 ? "1 step" : `${steps} steps`} · {elapsed(since)}
+          {t("Recording")} · {steps === 1 ? t("1 step") : t("{n} steps", { n: steps })} · {elapsed(since)}
         </div>
         <div className="recording-note">
-          {note || "Do it the way you normally would, in any app. Clicks, typing and screenshots are recorded; password fields aren't."}
+          {note ? t(note) : t("Do it the way you normally would, in any app. Clicks, typing and screenshots are recorded; password fields aren't.")}
         </div>
       </div>
       <button className="btn small" disabled={busy} onClick={() => void discardRecording()}>
-        Discard
+        {t("Discard")}
       </button>
       <button className="btn small primary" disabled={busy} onClick={() => void stopRecording()}>
-        Done
+        {t("Done")}
       </button>
     </div>
   );
@@ -701,7 +709,7 @@ function Composer({ conversationId, hero }: { conversationId: string | null; her
             ref={area}
             rows={1}
             dir="auto"
-            placeholder={onPhone ? `Ask for something on ${onPhone.name}` : "Ask anything"}
+            placeholder={onPhone ? t("Ask for something on {phone}", { phone: onPhone.name }) : t("Ask anything")}
             value={text}
             onChange={(e) => setText(e.target.value)}
             onKeyDown={(e) => {
@@ -720,20 +728,20 @@ function Composer({ conversationId, hero }: { conversationId: string | null; her
           <ModelControls />
           <div className="composer-end">
             {mic === "recording" && (
-              <button className="round ghost" title="Cancel" onClick={cancelListening}>
+              <button className="round ghost" title={t("Cancel")} onClick={cancelListening}>
                 <IconX size={18} />
               </button>
             )}
             {mic === "idle" && <BuddySwitch />}
             {mic === "idle" && !recording && (
-              <button className="round ghost" data-tour="record" title="Show George how: record what you do" onClick={() => void startRecording()}>
+              <button className="round ghost" data-tour="record" title={t("Show George how: record what you do")} onClick={() => void startRecording()}>
                 <IconRecord size={19} />
               </button>
             )}
             {listens && (
               <button
                 className={"round ghost" + (mic === "recording" ? " rec" : "")}
-                title={mic === "recording" ? "Done" : "Dictate"}
+                title={mic === "recording" ? t("Done") : t("Dictate")}
                 data-tour="talk"
                 disabled={mic === "transcribing"}
                 onClick={() => void dictate()}
@@ -742,13 +750,13 @@ function Composer({ conversationId, hero }: { conversationId: string | null; her
               </button>
             )}
             {live && !text.trim() ? (
-              <button className="round solid" title="Stop" onClick={() => conversationId && stopTurn(conversationId)}>
+              <button className="round solid" title={t("Stop")} onClick={() => conversationId && stopTurn(conversationId)}>
                 <IconStop size={18} />
               </button>
             ) : (
               <button
                 className="round solid"
-                title={live ? "Add to what it's working on" : "Send"}
+                title={live ? t("Add to what it's working on") : t("Send")}
                 disabled={!text.trim() || mic !== "idle"}
                 onClick={submit}
               >
@@ -758,8 +766,8 @@ function Composer({ conversationId, hero }: { conversationId: string | null; her
           </div>
         </div>
       </div>
-      {voiceError && <div className="composer-error">{voiceError}</div>}
-      {!hero && <div className="composer-foot">George acts on {onPhone ? onPhone.name : `your ${COMPUTER}`} through {HARNESS_NAMES[harness]}. Check important results.</div>}
+      {voiceError && <div className="composer-error">{t(voiceError)}</div>}
+      {!hero && <div className="composer-foot">{onPhone ? t("George acts on {phone} through {harness}. Check important results.", { phone: onPhone.name, harness: HARNESS_NAMES[harness] }) : t("George acts on your {computer} through {harness}. Check important results.", { computer: COMPUTER, harness: HARNESS_NAMES[harness] })}</div>}
     </div>
   );
 }
@@ -784,18 +792,18 @@ function TokenCount({ conversationId }: { conversationId: string }) {
   const models = Object.entries(conversation?.tokens ?? {}).sort((a, b) => totalOf(b[1]) - totalOf(a[1]));
   return (
     <div className="picker token-count" ref={box}>
-      <button className="chip" onClick={() => setOpen(!open)} aria-expanded={open} title="Tokens used in this chat">
-        {short(totalOf(mine))} tokens
+      <button className="chip" onClick={() => setOpen(!open)} aria-expanded={open} title={t("Tokens used in this chat")}>
+        {t("{n} tokens", { n: short(totalOf(mine)) })}
       </button>
       {open && (
-        <div className="menu tokens" role="dialog" aria-label="Tokens">
+        <div className="menu tokens" role="dialog" aria-label={t("Tokens")}>
           <table>
             <thead>
               <tr>
-                <th>This chat</th>
-                <th>New</th>
-                <th>Reused</th>
-                <th>Written</th>
+                <th>{t("This chat")}</th>
+                <th>{t("New")}</th>
+                <th>{t("Reused")}</th>
+                <th>{t("Written")}</th>
               </tr>
             </thead>
             <tbody>
@@ -808,14 +816,14 @@ function TokenCount({ conversationId }: { conversationId: string }) {
                 </tr>
               ))}
               <tr className="sum">
-                <td>All chats</td>
+                <td>{t("All chats")}</td>
                 <td>{short(all.fresh)}</td>
                 <td>{short(all.reused)}</td>
                 <td>{short(all.written)}</td>
               </tr>
             </tbody>
           </table>
-          <p>Reused tokens were read before, so they count for much less. In the live mode, each picture of the screen is new tokens.</p>
+          <p>{t("Reused tokens were read before, so they count for much less. In the live mode, each picture of the screen is new tokens.")}</p>
         </div>
       )}
     </div>
@@ -835,10 +843,10 @@ export function Chat() {
       <header className={"chat-head" + (sidebarOpen ? "" : " bare")} data-tauri-drag-region>
         {!sidebarOpen && (
           <>
-            <button className="icon-btn" title="Open sidebar" onClick={() => useStore.setState({ sidebarOpen: true })}>
+            <button className="icon-btn" title={t("Open sidebar")} onClick={() => useStore.setState({ sidebarOpen: true })}>
               <IconSidebar size={19} />
             </button>
-            <button className="icon-btn" title="New chat" onClick={() => useStore.getState().openConversation(null)}>
+            <button className="icon-btn" title={t("New chat")} onClick={() => useStore.getState().openConversation(null)}>
               <IconEdit size={18} />
             </button>
           </>
@@ -851,7 +859,7 @@ export function Chat() {
           <div className="hero-mark">
             <George size={112} alive />
           </div>
-          <h1>What can I help with?</h1>
+          <h1>{t("What can I help with?")}</h1>
           <Composer conversationId={null} hero />
         </div>
       ) : (

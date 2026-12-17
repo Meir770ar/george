@@ -1,4 +1,5 @@
 import { invoke } from "@tauri-apps/api/core";
+import { t } from "../i18n";
 import { create } from "zustand";
 import { noteLocal, type Speech } from "./timing";
 
@@ -264,14 +265,14 @@ export async function tryLocal(said: string, frontApp: string, speech?: Speech):
     const done = await invoke<string>("local_run", { action });
     if (action.kind === "scroll") lastScroll = { lines: action.lines, at: Date.now() };
     noteLocal(action, startedAt, true, speech);
-    flash(done);
+    flash(t(done));
     return true;
   } catch (e) {
     noteLocal(action, startedAt, false, speech);
     // Couldn't open that name or find that button: an agent can work it out. A
     // missing permission is worth saying, since the agent would hit it too.
     if (String(e).includes("Accessibility")) {
-      flash(String(e));
+      flash(t(String(e)));
       return true;
     }
     return false;

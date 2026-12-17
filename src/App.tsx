@@ -20,6 +20,7 @@ import { endConversation, listenHandsFree } from "./lib/hands";
 import { noteSound } from "./lib/timing";
 import { heardInTrial, useTrial } from "./lib/trial";
 import { currentSpeech, listenForPartials, spokenContext, spokenFrom } from "./lib/voice";
+import { language, t, useLanguage } from "./i18n";
 
 /** The sound that says "heard you", the moment the key is let go. */
 function chimeHeard(): void {
@@ -155,6 +156,7 @@ function stepChat(by: number) {
 const TAP_MS = 350;
 
 export function App() {
+  const lang = useLanguage();
   const onboarded = useStore((s) => s.settings.onboarded);
   // Trying it out at the end of setting up counts as set up, for talking.
   const trial = useTrial((t) => t.on);
@@ -167,6 +169,11 @@ export function App() {
       .then(() => warmUpWhisper());
     return followRecording();
   }, []);
+
+  // The tray menu speaks the language George is shown in.
+  useEffect(() => {
+    void invoke("set_tray_language", { hebrew: language() === "he" }).catch(() => {});
+  }, [lang]);
 
   // The global shortcut only makes sense once George is set up.
   useEffect(() => {
@@ -265,7 +272,7 @@ export function App() {
         if (!ready() || !canListen()) return;
         if (down) return listen_(false);
         const heard = await finishListening();
-        if (heard) void invoke("controller_type_text", { text: heard }).catch((e) => useVoice.setState({ error: String(e) }));
+        if (heard) void invoke("controller_type_text", { text: heard }).catch((e) => useVoice.setState({ error: t(String(e)) }));
       }),
       listen<string>("pad:button", ({ payload: button }) => {
         if (!ready()) return;
@@ -329,13 +336,13 @@ export function App() {
   }, [working]);
   useEffect(() => {
     const off = listen("guard:stop", () => {
-      if (stopEverything()) flash("Stopped");
+      if (stopEverything()) flash(t("Stopped"));
     });
     const offConfirm = followConfirm();
     const offPhones = followPhones();
     // From another app there's no window to show what went wrong with the microphone.
     const offErrors = useVoice.subscribe((v, was) => {
-      if (v.error && v.error !== was.error && !document.hasFocus()) flash(v.error);
+      if (v.error && v.error !== was.error && !document.hasFocus()) flash(t(v.error));
     });
     return () => {
       void off.then((f) => f());
@@ -394,7 +401,7 @@ export function App() {
   if (!onboarded) return <Onboarding />;
   return (
     <div className="app">
-      {unsaved && <div className="unsaved">Your chats aren't being saved: {unsaved}</div>}
+      {unsaved && <div className="unsaved">{t("Your chats aren't being saved: {reason}", { reason: t(unsaved) })}</div>}
       <Sidebar />
       <Chat />
       <Settings />

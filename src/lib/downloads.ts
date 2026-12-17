@@ -1,4 +1,5 @@
 import { create } from "zustand";
+import { t } from "../i18n";
 
 /** Something being fetched or installed. It's kept here rather than on the page that began
  *  it: that goes when Settings is closed, and the download doesn't. */
@@ -32,6 +33,6 @@ export async function runJob(name: string, work: () => Promise<void>, total = 0)
     tellJob(name, IDLE);
   } catch (e) {
     const why = e instanceof Error ? e.message : String(e);
-    tellJob(name, { running: false, error: why === "cancelled" ? "" : why });
+    tellJob(name, { running: false, error: why === "cancelled" ? "" : t(why) });
   }
 }

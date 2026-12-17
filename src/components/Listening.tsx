@@ -1,6 +1,7 @@
 import { useEffect, useRef } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { George } from "./George";
+import { t } from "../i18n";
 
 /** George's outline (the same as in George.tsx), as points around his middle. */
 const MIDDLE = { x: 50, y: 59 };
@@ -111,7 +112,7 @@ export function Listening({ size, hearing = true }: { size: number; hearing?: bo
     };
   }, []);
 
-  const words = hearing ? "Listening" : "Transcribing";
+  const words = hearing ? t("Listening") : t("Transcribing");
   if (STILL())
     return (
       <span className="listening-george still" role="status">

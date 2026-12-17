@@ -1,4 +1,5 @@
 import { invoke } from "@tauri-apps/api/core";
+import { t } from "../i18n";
 import { listen } from "@tauri-apps/api/event";
 import { create } from "zustand";
 import { useStore } from "../store";
@@ -62,9 +63,9 @@ export function judge(said: string, awake: boolean): Made {
 /** Why this can't be turned on now; empty when it can. */
 export function cannotListen(): string {
   const { settings, machine } = useStore.getState();
-  if (settings.stt !== "local") return "It needs transcription on this computer, so that nothing you say around George leaves it.";
+  if (settings.stt !== "local") return t("It needs transcription on this computer, so that nothing you say around George leaves it.");
   if (!machine) return "";
-  return machine.whisper_server && machine.models.some((m) => m.id === settings.sttModel && m.downloaded) ? "" : "It needs whisper.cpp and a model, below.";
+  return machine.whisper_server && machine.models.some((m) => m.id === settings.sttModel && m.downloaded) ? "" : t("It needs whisper.cpp and a model, below.");
 }
 
 interface Hooks {
@@ -144,7 +145,7 @@ export function listenHandsFree({ request, stop }: Hooks): () => void {
       // money and deletions a "yes" in passing isn't enough: it takes "I approve".
       if (saysNo(words)) return answerConfirm(asking.id, false);
       if (approves(words)) return answerConfirm(asking.id, true);
-      if (saysYes(words)) return asking.strict ? flash(/[א-ת]/.test(words) ? "תגיד ״אני מאשר״, או תלחץ Enter" : "Say “I approve”, or press Return") : answerConfirm(asking.id, true);
+      if (saysYes(words)) return asking.strict ? flash(/[א-ת]/.test(words) ? "תגיד ״אני מאשר״, או תלחץ Enter" : t("Say “I approve”, or press Return")) : answerConfirm(asking.id, true);
       return;
     }
     if (made.as === "stop") {
