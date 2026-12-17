@@ -1,0 +1,7 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "default",
+  "description": "Capabilities for the main window and the bar",
+  "windows": ["main", "bar", "buddy", "ink"],
+  "permissions": ["core:default", "core:event:default", "core:window:default", "core:window:allow-start-dragging", "core:webview:default"]
+}

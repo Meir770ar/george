@@ -1,0 +1,13 @@
+#!/bin/zsh
+# Builds George's Windows installers on a Mac, for ordinary PCs (x64) and ARM ones. Needs
+# rustup's two *-pc-windows-msvc targets, cargo-xwin, llvm@18 and makensis from Homebrew.
+# Building fetches Microsoft's C++ library: running this accepts its license.
+set -e
+cd "$(dirname "$0")/.."
+export PATH="/opt/homebrew/opt/llvm@18/bin:$PATH" XWIN_ACCEPT_LICENSE=1
+mkdir -p installers
+for target in x86_64 aarch64; do
+  pnpm tauri build --runner cargo-xwin --target $target-pc-windows-msvc --bundles nsis
+  cp src-tauri/target/$target-pc-windows-msvc/release/bundle/nsis/*-setup.exe installers/
+done
+ls -l installers

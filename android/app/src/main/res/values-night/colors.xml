@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="bg">#000000</color>
+    <color name="surface">#1C1C1C</color>
+    <color name="raised">#1A1A1A</color>
+    <color name="line">#26FFFFFF</color>
+    <color name="text">#F2F2F0</color>
+    <color name="text2">#B0B0B0</color>
+    <color name="text3">#8C8C8C</color>
+    <color name="solid">#FFFFFF</color>
+    <color name="on_solid">#0D0D0D</color>
+    <color name="ok">#19C37D</color>
+    <color name="busy">#8B8DF8</color>
+    <color name="side">#101010</color>
+    <color name="chosen">#242424</color>
+    <color name="danger">#F2665B</color>
+    <color name="press">#1CFFFFFF</color>
+    <color name="faint">#383838</color>
+    <color name="hint">#5C5C5C</color>
+</resources>

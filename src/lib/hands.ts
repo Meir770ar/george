@@ -1,0 +1,222 @@
+import { invoke } from "@tauri-apps/api/core";
+import { listen } from "@tauri-apps/api/event";
+import { create } from "zustand";
+import { useStore } from "../store";
+import { answerConfirm, beginAnswer, saysNo, saysYes, useConfirm } from "./confirm";
+import { flash } from "./local";
+import { isOwnVoice, noteSpeech, stopSpeaking, useVoice } from "./voice";
+
+/** Talking to George with no key held. Asleep he waits for "Hey George"; awake, whatever is
+ *  said is for him, until it's been quiet for a while. Everything is written down by the
+ *  model on this computer, and what isn't for him is forgotten at once. */
+export const useEar = create<{ state: "off" | "asleep" | "awake"; hearing: boolean; problem: string }>(() => ({ state: "off", hearing: false, problem: "" }));
+
+/** A conversation is over after this long with nothing said, done or read out. */
+const DOZE_MS = 20_000;
+
+const HEY = /^(hey|hi|hay|hello|ok|okay|היי|הי|הייי|הלו|אוקיי|אוקי|שלום)$/;
+const NAME = /^(george|georg|georges|jorge|גורג|גורגי|צורג|צורץ|גורץ|זורז|זורג|ורג)$/;
+const BYE =
+  /^(thanks|thank you|thats all|thats it|bye|goodbye|go to sleep|stop listening|never mind|תודה|זהו|זה הוא|זה הכל|זה הכול|ביי|להתראות|לילה טוב|לך לישון|תפסיק להקשיב|תפסיק להאזין|אין צורך|לא צריך)( (thanks|george|very much|thats all|for now|תודה|רבה|זהו|זה הוא|זה הכל|זה הכול|גורג|ביי|בינתיים|לך))*$/;
+const STOP = /^((לא|רגע|אוקיי|no|ok|hey|היי|george|גורג) )*(stop|stop it|stop that|enough|cancel that|עצור|תעצור|תעצרי|עצרי|די|מספיק|תפסיק|תפסיקי)( (please|now|it|george|רגע|עכשיו|בבקשה|גורג|עם זה|את זה))*$/;
+/** What the model writes for a breath or a hum. */
+const NOISE = /^(you|uh|um|hmm+|mm+|אה+|אמ+|הממ*|מממ*)?$/;
+
+const bare = (word: string) => word.toLowerCase().replace(/['’׳`"״]/g, "").replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu, "");
+export const plain = (text: string) => text.split(/\s+/).map(bare).filter(Boolean).join(" ");
+
+/** What follows "Hey George" at the start of this, as it was said; null if that isn't there.
+ *  A word or two may come first: "so, hey George…". */
+export function afterTheName(said: string): string | null {
+  const parts = said.trim().split(/\s+/).filter((p) => bare(p));
+  for (let i = 0; i < Math.min(parts.length - 1, 4); i++) {
+    if (HEY.test(bare(parts[i])) && NAME.test(bare(parts[i + 1]))) return parts.slice(i + 2).join(" ");
+  }
+  return null;
+}
+
+/** In a conversation the name may be said or not. */
+function withoutTheName(said: string): string {
+  const after = afterTheName(said);
+  if (after !== null) return after;
+  const parts = said.trim().split(/\s+/);
+  return NAME.test(bare(parts[0] ?? "")) ? parts.slice(1).join(" ") : said;
+}
+
+/** What something overheard comes to. `text` is the request, without the name. */
+export type Made = { as: "nothing" | "wake" | "stop" | "bye" } | { as: "request"; text: string };
+
+/** Whether these words are for George, and what they ask. Asleep, only his name counts. */
+export function judge(said: string, awake: boolean): Made {
+  const after = afterTheName(said);
+  if (!said || (!awake && after === null)) return { as: "nothing" };
+  const text = (after ?? withoutTheName(said)).trim();
+  const short = plain(text);
+  // Only his name: he's listening.
+  if (NOISE.test(short)) return { as: after === null ? "nothing" : "wake" };
+  if (STOP.test(short)) return { as: "stop" };
+  if (BYE.test(short)) return { as: "bye" };
+  return { as: "request", text };
+}
+
+/** Why this can't be turned on now; empty when it can. */
+export function cannotListen(): string {
+  const { settings, machine } = useStore.getState();
+  if (settings.stt !== "local") return "It needs transcription on this computer, so that nothing you say around George leaves it.";
+  if (!machine) return "";
+  return machine.whisper_server && machine.models.some((m) => m.id === settings.sttModel && m.downloaded) ? "" : "It needs whisper.cpp and a model, below.";
+}
+
+interface Hooks {
+  /** Something said to George, in full. */
+  request: (said: string) => void;
+  /** Stop everything. Says whether there was anything to stop. */
+  stop: () => boolean;
+}
+
+/** The conversation is closed by hand: back to waiting for the name. What's being said or
+ *  written down at this moment isn't for George any more either. */
+export function endConversation(): void {
+  closedAt = Date.now();
+  if (useEar.getState().state !== "awake") return;
+  useEar.setState({ state: "asleep" });
+  void invoke("ear_awake", { on: false });
+}
+let closedAt = 0;
+
+interface Utterance {
+  id: number;
+  began: number;
+  /** When it was last quiet, and the words up to then. */
+  ended: number;
+  text: Promise<string> | null;
+}
+
+/** Listen until what's returned is called. */
+export function listenHandsFree({ request, stop }: Hooks): () => void {
+  let now: Utterance | null = null;
+  let quietFrom = Date.now();
+  let over = false;
+
+  const write = (wav: string): Promise<string> => {
+    const { sttModel, language } = useStore.getState().settings;
+    const spoken = language === "auto" && sttModel === "hebrew" ? "he" : language;
+    return invoke<string>("transcribe", { engine: "local", audioB64: wav, language: spoken, apiKey: "" }).catch(() => "");
+  };
+  const awake = () => useEar.getState().state === "awake";
+  const doze = () => {
+    if (!awake()) return;
+    useEar.setState({ state: "asleep" });
+    void invoke("ear_awake", { on: false });
+  };
+  const wake = () => {
+    quietFrom = Date.now();
+    if (awake()) return;
+    useEar.setState({ state: "awake" });
+    void invoke("ear_awake", { on: true });
+    if (useStore.getState().settings.chime) void invoke("chime").catch(() => {});
+  };
+
+  /** At a pause, before it's known to be the end: what can't wait for that. */
+  const soon = (it: Utterance, said: string) => {
+    if (over || it.began <= closedAt || !said || isOwnVoice(said)) return;
+    if (!awake()) return void (afterTheName(said) !== null && wake());
+    quietFrom = Date.now();
+    if (NOISE.test(plain(said))) return;
+    if (useConfirm.getState().asking) beginAnswer();
+    // Talked over: he lets the user speak, as a person would.
+    if (useVoice.getState().speaking) stopSpeaking();
+  };
+
+  const heard = async (it: Utterance, said: string) => {
+    if (over || it.began <= closedAt || !said || isOwnVoice(said)) return;
+    const made = judge(said, awake());
+    if (made.as === "nothing") return;
+    wake();
+    if (made.as === "wake") return;
+    const words = made.as === "request" ? made.text : withoutTheName(said);
+    const asking = useConfirm.getState().asking;
+    if (asking) {
+      // Anyone in the room may be talking, and only a plain answer is taken for one. Money
+      // and deletions aren't agreed to this way at all.
+      if (saysNo(words)) return answerConfirm(asking.id, false);
+      if (saysYes(words)) return asking.strict ? flash("Press the button to agree to this") : answerConfirm(asking.id, true);
+      return;
+    }
+    if (made.as === "stop") {
+      stop();
+      return;
+    }
+    if (made.as === "bye") {
+      stopSpeaking();
+      return doze();
+    }
+    stopSpeaking();
+    await noteSpeech({ downAt: it.began, upAt: it.ended, textAt: Date.now(), early: true });
+    if (!over && it.began > closedAt) request(words);
+  };
+
+  // While a key is held, that's how George is being talked to.
+  const byKey = () => useVoice.getState().mic !== "idle";
+  const offs = [
+    listen<{ id: number }>("ear:start", ({ payload }) => {
+      if (byKey()) return;
+      now = { id: payload.id, began: Date.now(), ended: 0, text: null };
+      useEar.setState({ hearing: true, problem: "" });
+    }),
+    listen<{ id: number; wav: string }>("ear:pause", ({ payload }) => {
+      if (now?.id !== payload.id) return;
+      const it = now;
+      it.ended = Date.now();
+      const text = write(payload.wav);
+      it.text = text;
+      void text.then((said) => it.text === text && soon(it, said.trim()));
+    }),
+    listen<{ id: number }>("ear:more", ({ payload }) => {
+      if (now?.id === payload.id) now.text = null;
+    }),
+    listen<{ id: number; wav: string | null }>("ear:end", ({ payload }) => {
+      useEar.setState({ hearing: false });
+      if (now?.id !== payload.id) return;
+      const it = now;
+      now = null;
+      if (payload.wav) {
+        it.ended = Date.now();
+        it.text = write(payload.wav);
+      }
+      if (byKey()) return;
+      void it.text?.then((said) => heard(it, said.trim()));
+    }),
+    listen("ear:nothing", () => {
+      now = null;
+      useEar.setState({ hearing: false });
+    }),
+    listen<string>("ear:problem", ({ payload }) => useEar.setState({ problem: payload })),
+  ];
+  // A key pressed in the middle of a sentence takes over from here.
+  const offKey = useVoice.subscribe((v) => {
+    if (v.mic !== "idle") {
+      now = null;
+      quietFrom = Date.now();
+    }
+  });
+  const clock = setInterval(() => {
+    const busy = Object.keys(useStore.getState().running).length > 0 || !!useVoice.getState().speaking || byKey() || !!useConfirm.getState().asking || useEar.getState().hearing;
+    if (busy) quietFrom = Date.now();
+    else if (Date.now() - quietFrom > DOZE_MS) doze();
+  }, 500);
+
+  useEar.setState({ state: "asleep", hearing: false, problem: "" });
+  void invoke("whisper_start", { id: useStore.getState().settings.sttModel })
+    .then(() => (over ? undefined : invoke("ear_start")))
+    .catch((e) => useEar.setState({ problem: String(e) }));
+
+  return () => {
+    over = true;
+    clearInterval(clock);
+    offKey();
+    offs.forEach((off) => void off.then((f) => f()));
+    void invoke("ear_stop");
+    useEar.setState({ state: "off", hearing: false });
+  };
+}

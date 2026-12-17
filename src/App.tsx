@@ -1,0 +1,378 @@
+import { useEffect } from "react";
+import { invoke } from "@tauri-apps/api/core";
+import { listen } from "@tauri-apps/api/event";
+import { usesLive, useStore } from "./store";
+import { answerAloud, answerConfirm, beginAnswer, followConfirm } from "./lib/confirm";
+import { Onboarding } from "./components/Onboarding";
+import { Sidebar } from "./components/Sidebar";
+import { Chat } from "./components/Chat";
+import { Settings } from "./components/Settings";
+import { refreshMachine } from "./components/SetupPanels";
+import { sendMessage } from "./lib/chat";
+import { canListen, cancelListening, finishListening, startListening, stopSpeaking, useVoice, warmUpWhisper } from "./lib/voice";
+import { stopTurn } from "./lib/chat";
+import { closeBar, barConversation, startBar } from "./lib/bar";
+import { followPhones, phoneTarget } from "./lib/phone";
+import { flash, matchLocal, tryLocal } from "./lib/local";
+import { followRecording, recordingCommand, refreshRoutines, stopRecording, tryRecording, useRecording } from "./lib/recording";
+import { endConversation, listenHandsFree } from "./lib/hands";
+import { noteSound } from "./lib/timing";
+import { currentSpeech, listenForPartials, spokenContext, spokenFrom } from "./lib/voice";
+
+/** The sound that says "heard you", the moment the key is let go. */
+function chimeHeard(): void {
+  if (useStore.getState().settings.chime && useVoice.getState().mic === "recording") void invoke("chime").catch(() => {});
+}
+
+/** The words of the request already handed to the agent while it was being spoken. */
+let handedOver: string[] = [];
+/** Whether what's being recorded is a request for the agent. Dictation into a text
+ *  field is not, and must never reach it half-said. */
+let forAgent = false;
+/** The question in the bar that's being answered aloud, if that's what this is. */
+let answering: number | null = null;
+
+/** Start listening, for the agent or for plain dictation. */
+function listen_(request: boolean): void {
+  handedOver = [];
+  heardBefore = [];
+  // While showing George something, speech explains it and goes in the recording.
+  // An answer to a question in the bar isn't a request either.
+  answering = request ? beginAnswer() : null;
+  forAgent = request && !useRecording.getState().active && answering === null;
+  void startListening();
+}
+const words = (text: string) => text.toLowerCase().replace(/[.,!?;:"'“”״׳]+/g, " ").split(/\s+/).filter(Boolean);
+
+/** The running transcript last time, to tell which words have stopped changing. */
+let heardBefore: string[] = [];
+
+/** The first `count` words of `text`, as they were written. */
+function firstWords(text: string, count: number): string {
+  const parts = text.trim().split(/\s+/);
+  let seen = 0;
+  let at = 0;
+  while (at < parts.length && seen < count) seen += words(parts[at++]).length;
+  return parts.slice(0, at).join(" ");
+}
+
+/** Heard so far, with the key still held: give the agent what's certain, so it's
+ *  already working by the time the sentence ends. At a pause all of it is certain;
+ *  mid-speech only the words that came out the same twice running, bar the last. */
+function heardSoFar(heardNow: string, settled: boolean): void {
+  const now = words(heardNow);
+  let certain = now.length;
+  if (!settled) {
+    let same = 0;
+    while (same < now.length && same < heardBefore.length && now[same] === heardBefore[same]) same++;
+    certain = Math.max(0, same - 1);
+  }
+  heardBefore = now;
+  const heard = firstWords(heardNow, certain);
+  const say = (why: string) => void invoke("log_line", { line: `head start: ${why}` }).catch(() => {});
+  if (!forAgent || !useStore.getState().settings.headStart) return say("off, or not a request for the agent");
+  // The phone's user may have to allow it, and should see all of what that is.
+  if (phoneTarget()) return settled ? say("for the phone, kept for the end") : undefined;
+  const all = words(heard);
+  // Too little to act on, or something George does itself once the sentence is over.
+  if (all.length < 4) return settled ? say("too few words yet") : undefined;
+  if (recordingCommand(heardNow) || matchLocal(heardNow, spokenFrom())) return say("a local command, kept for the end");
+  const rest = continuation(heard);
+  if (rest === null || !rest.trim()) return settled ? say("nothing new since the last handover") : undefined;
+  // Mid-speech, a few words at a time is too choppy to be of use: wait for a phrase.
+  if (!settled && words(rest).length < 4) return;
+  say(`handing over ${words(rest).length} words${settled ? " at a pause" : " mid-speech"}`);
+  const first = handedOver.length === 0;
+  handedOver = all;
+  void sendMessage(rest, {
+    spoken: true,
+    from: first ? spokenContext() : undefined,
+    joins: !first,
+    note: first
+      ? "[Spoken request, and the user may still be talking. Start now on what is already clear. If more follows, it continues this same request. Hold anything that can't be undone until it's complete.]"
+      : "[The same spoken request continues]",
+  });
+}
+
+/** What `heard` adds to what the agent already has. Empty when nothing; null when
+ *  the transcript changed what came before, so there's no clean "rest" to send. */
+function continuation(heard: string): string | null {
+  const all = words(heard);
+  if (handedOver.some((w, i) => all[i] !== w)) return null;
+  // The original words, from where the handed-over ones end.
+  const parts = heard.trim().split(/\s+/);
+  let seen = 0;
+  let at = 0;
+  while (at < parts.length && seen < handedOver.length) seen += words(parts[at++]).length;
+  return parts.slice(at).join(" ");
+}
+
+/** What was just said, in full: done on the spot if it's one of the things George does
+ *  itself, otherwise handed to the agent. If the agent already has the start of it,
+ *  only what's new goes. */
+async function heardRequest(heard: string): Promise<void> {
+  if (answering !== null) return answerAloud(answering, heard);
+  const given = handedOver.length > 0;
+  const rest = given ? continuation(heard) : heard;
+  handedOver = [];
+  if (!given) {
+    if (tryRecording(heard, true)) return;
+    const phone = phoneTarget();
+    if (phone) return void sendMessage(heard, { spoken: true, phone });
+    if (await tryLocal(heard, spokenFrom(), currentSpeech())) return;
+    return void sendMessage(heard, { spoken: true, from: spokenContext() });
+  }
+  // On a second listen the transcript read differently: the agent gets it whole.
+  if (rest === null) {
+    return void sendMessage(heard, { spoken: true, note: "[The whole request, as finally heard. It replaces what you were given before.]" });
+  }
+  if (rest.trim()) void sendMessage(rest, { spoken: true, joins: true, note: "[The same spoken request continues, and ends here]" });
+}
+
+/** Stop whatever George is saying or doing, in every chat. Says whether there was anything. */
+function stopEverything(): boolean {
+  const busy = Object.keys(useStore.getState().running);
+  const talking = !!useVoice.getState().speaking;
+  busy.forEach(stopTurn);
+  stopSpeaking();
+  return busy.length > 0 || talking;
+}
+
+/** Step to the chat before or after the open one, in the order the sidebar shows them. */
+function stepChat(by: number) {
+  const st = useStore.getState();
+  const order = [...st.conversations].sort((a, b) => b.updatedAt - a.updatedAt);
+  if (!order.length) return;
+  const at = order.findIndex((c) => c.id === st.activeId);
+  const next = at < 0 ? (by > 0 ? 0 : order.length - 1) : Math.max(0, Math.min(order.length - 1, at + by));
+  st.openConversation(order[next].id);
+}
+
+/** Shorter than this, a press of the talk shortcut is a tap: it only shows the window. */
+const TAP_MS = 350;
+
+export function App() {
+  const onboarded = useStore((s) => s.settings.onboarded);
+  const talkKey = useStore((s) => s.settings.talkKey);
+
+  useEffect(() => {
+    // Routines first: the agent is started knowing them.
+    void refreshRoutines()
+      .then(refreshMachine)
+      .then(() => warmUpWhisper());
+    return followRecording();
+  }, []);
+
+  // The global shortcut only makes sense once George is set up.
+  useEffect(() => {
+    void invoke("set_talk_shortcut", { keys: onboarded ? talkKey : "" }).catch(() => {});
+  }, [onboarded, talkKey]);
+
+  // Hold the shortcut anywhere to talk; let go and it's sent.
+  useEffect(() => {
+    let downAt = 0;
+    const off = listen<boolean>("talk:key", async ({ payload: down }) => {
+      if (!useStore.getState().settings.onboarded) return;
+      if (down) {
+        if (downAt) return; // key repeat
+        downAt = Date.now();
+        // Held, you stay where you are and the bar answers. With no way to listen,
+        // the window is all there is to offer.
+        if (canListen()) listen_(true);
+        else void invoke("show_window");
+        return;
+      }
+      const held = Date.now() - downAt;
+      downAt = 0;
+      if (useVoice.getState().mic !== "recording") return;
+      if (held < TAP_MS) {
+        // A tap asks for the window.
+        cancelListening();
+        return void invoke("show_window");
+      }
+      chimeHeard();
+      const heard = await finishListening();
+      // Silence is an answer too, to a question: it isn't a yes.
+      if (heard || answering !== null) void heardRequest(heard);
+    });
+    return () => void off.then((f) => f());
+  }, []);
+
+  // Or no key at all: "Hey George", and then just talk.
+  const handsFree = useStore((s) => s.settings.handsFree && s.settings.onboarded && s.settings.stt === "local");
+  const sttModel = useStore((s) => s.settings.sttModel);
+  const canHear = useStore((s) => !!s.machine?.whisper_server && s.machine.models.some((m) => m.id === s.settings.sttModel && m.downloaded));
+  useEffect(() => {
+    if (!handsFree || !canHear) return;
+    return listenHandsFree({
+      request: (said) => {
+        handedOver = [];
+        answering = null;
+        void heardRequest(said);
+      },
+      stop: stopEverything,
+    });
+  }, [handsFree, canHear, sttModel]);
+
+  // The controller: the native side says what was pressed, and here it's given meaning.
+  const padMouse = useStore((s) => s.settings.padMouse);
+  const padEnabled = useStore((s) => s.settings.padEnabled);
+  const padButtons = useStore((s) => s.settings.padButtons);
+  useEffect(() => {
+    void invoke("controller_desktop_mouse", { enabled: onboarded && padEnabled && padMouse }).catch(() => {});
+  }, [onboarded, padEnabled, padMouse]);
+  useEffect(() => {
+    void invoke("controller_map", { buttons: padButtons, enabled: onboarded && padEnabled }).catch(() => {});
+  }, [onboarded, padEnabled, padButtons]);
+  useEffect(() => {
+    const ready = () => useStore.getState().settings.onboarded;
+    const offs = [
+      listen("pad:stop", () => void stopEverything()),
+      // △ in George: hold to speak, let go and it's sent.
+      listen<boolean>("pad:dictate", async ({ payload: down }) => {
+        if (!ready() || !canListen()) return;
+        if (down) return listen_(true);
+        chimeHeard();
+        const heard = await finishListening();
+        if (heard || answering !== null) void heardRequest(heard);
+      }),
+      // △ in another app: what you say is typed into the field you're in there.
+      listen<boolean>("pad:type", async ({ payload: down }) => {
+        if (!ready() || !canListen()) return;
+        if (down) return listen_(false);
+        const heard = await finishListening();
+        if (heard) void invoke("controller_type_text", { text: heard }).catch((e) => useVoice.setState({ error: String(e) }));
+      }),
+      listen<string>("pad:button", ({ payload: button }) => {
+        if (!ready()) return;
+        // The native side has already turned the button into what it's set to do.
+        if (button === "send") window.dispatchEvent(new Event("george:send"));
+        else if (button === "cancel") {
+          if (useVoice.getState().mic === "recording") cancelListening();
+          else stopEverything();
+        } else if (button === "prev") stepChat(-1);
+        else if (button === "next") stepChat(1);
+        else if (button === "new") useStore.getState().openConversation(null);
+      }),
+      listen<number>("pad:scroll", ({ payload: lines }) => {
+        // Stick up is positive, and up the page is a smaller scrollTop.
+        document.getElementById("conversation")?.scrollBy({ top: -lines * 42 });
+      }),
+    ];
+    return () => offs.forEach((off) => void off.then((f) => f()));
+  }, []);
+
+  // The mark that follows the pointer, while George is set up and it's wanted.
+  const buddy = useStore((s) => s.settings.buddy);
+  const recording = useRecording((s) => s.active);
+  useEffect(() => {
+    // Out of the way while recording: it would be in every screenshot.
+    void invoke("buddy_enabled", { on: onboarded && buddy && !recording }).catch(() => {});
+  }, [onboarded, buddy, recording]);
+
+  // What's heard at each pause goes to the agent while the user is still talking.
+  useEffect(() => {
+    listenForPartials(heardSoFar);
+    return () => listenForPartials(null);
+  }, []);
+
+  // When an answer starts being heard, for the timings.
+  useEffect(() => {
+    const off = listen<{ at: number; madeIn: number }>("tts:playing", ({ payload }) => {
+      const id = useVoice.getState().speaking;
+      if (id) noteSound(id, payload.at, payload.madeIn);
+    });
+    return () => void off.then((f) => f());
+  }, []);
+
+  // The live loop: its session is open while that mode is on.
+  const live = useStore(usesLive);
+  const harness = useStore((s) => s.settings.harness);
+  const model = useStore((s) => s.settings.models[s.settings.harness] ?? "");
+  useEffect(() => {
+    if (!live) return;
+    void invoke("live_warm", { engine: harness, model }).catch((e) => invoke("log_line", { line: `live: ${e}` }));
+    return () => void invoke("live_rest").catch(() => {});
+  }, [live, harness, model]);
+
+  // While an agent works, the user's own mouse comes first, and Escape twice stops it.
+  // Only for work that reaches other apps: noticing the mouse takes a permission, and
+  // someone who only chats shouldn't be asked for it.
+  const working = useStore((s) => s.settings.desktop && Object.keys(s.running).length > 0);
+  useEffect(() => {
+    void invoke("guard_arm", { on: working }).catch(() => {});
+  }, [working]);
+  useEffect(() => {
+    const off = listen("guard:stop", () => {
+      if (stopEverything()) flash("Stopped");
+    });
+    const offConfirm = followConfirm();
+    const offPhones = followPhones();
+    // From another app there's no window to show what went wrong with the microphone.
+    const offErrors = useVoice.subscribe((v, was) => {
+      if (v.error && v.error !== was.error && !document.hasFocus()) flash(v.error);
+    });
+    return () => {
+      void off.then((f) => f());
+      offConfirm();
+      offPhones();
+      offErrors();
+    };
+  }, []);
+
+  // The bar at the top of the screen: tell it what's going on, and do what it asks.
+  useEffect(() => {
+    const stop = startBar();
+    const off = listen<string>("bar:action", ({ payload: action }) => {
+      const st = useStore.getState();
+      if (action === "open") {
+        const shown = barConversation();
+        if (shown && st.conversations.some((c) => c.id === shown)) st.openConversation(shown);
+        void invoke("show_window");
+      }
+      else if (action === "close") {
+        if (useVoice.getState().mic !== "idle") cancelListening();
+        stopEverything();
+        endConversation();
+        closeBar();
+      }
+      else if (action.startsWith("confirm-")) answerConfirm(Number(action.split(":")[1]), action.startsWith("confirm-yes"));
+      else if (action === "record-stop") void stopRecording();
+      else if (action === "mute") {
+        st.setSetting("muted", !st.settings.muted);
+        if (!st.settings.muted) stopSpeaking();
+      }
+    });
+    return () => {
+      stop();
+      void off.then((f) => f());
+    };
+  }, []);
+
+  // ⌘N for a new chat, ⌘, for settings, like any Mac app.
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (!e.metaKey) return;
+      if (e.key === "n") {
+        e.preventDefault();
+        useStore.getState().openConversation(null);
+      } else if (e.key === ",") {
+        e.preventDefault();
+        useStore.setState({ settingsOpen: true });
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
+
+  const unsaved = useStore((s) => s.unsaved);
+  if (!onboarded) return <Onboarding />;
+  return (
+    <div className="app">
+      {unsaved && <div className="unsaved">Your chats aren't being saved: {unsaved}</div>}
+      <Sidebar />
+      <Chat />
+      <Settings />
+    </div>
+  );
+}

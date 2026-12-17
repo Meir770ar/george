@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+    <key>NSMicrophoneUsageDescription</key>
+    <string>George listens to your voice so you can talk to your assistant.</string>
+    <key>NSAppleEventsUsageDescription</key>
+    <string>George and the agent you picked work other apps for you when you ask.</string>
+    <key>NSCalendarsFullAccessUsageDescription</key>
+    <string>Used when you ask about your calendar or to add something to it.</string>
+    <key>NSRemindersFullAccessUsageDescription</key>
+    <string>Used when you ask about your reminders or to add one.</string>
+    <key>NSContactsUsageDescription</key>
+    <string>Used when you ask about someone in your contacts.</string>
+    <key>NSLocalNetworkUsageDescription</key>
+    <string>Lets your phone find George on this Mac when both are on the same Wi-Fi.</string>
+    <key>NSBonjourServices</key>
+    <array>
+        <string>_george._tcp</string>
+    </array>
+</dict>
+</plist>

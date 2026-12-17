@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Android can't allow a range of addresses here, only names. So traffic without TLS is
+     allowed for one made-up name, which only PhoneClient can resolve, and only to a private
+     address (10/8, 172.16/12, 192.168/16) or Tailscale's (100.64/10). George encrypts what he
+     sends over it himself: see "The way in" in PHONE.md. -->
+<network-security-config>
+    <base-config cleartextTrafficPermitted="false" />
+    <domain-config cleartextTrafficPermitted="true">
+        <domain includeSubdomains="true">mac.george.internal</domain>
+    </domain-config>
+</network-security-config>

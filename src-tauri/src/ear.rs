@@ -1,0 +1,341 @@
+//! Listening without a key: the microphone stays open, and what's said is cut into
+//! utterances by its loudness. Each is handed to the window, which has it written down on
+//! this computer and decides whether it was meant for George. Nothing is kept or sent.
+
+use std::collections::VecDeque;
+use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering::SeqCst};
+use std::sync::mpsc::{channel, RecvTimeoutError};
+use std::sync::Mutex;
+use std::time::{Duration, Instant};
+
+use serde_json::json;
+use tauri::{AppHandle, Emitter};
+
+use crate::stt;
+
+const RATE: u32 = 16_000;
+/// 20 ms.
+const FRAME: usize = 320;
+const FRAME_MS: u32 = 20;
+/// Kept from before it was clear that someone is talking, so the first sound isn't lost.
+const BEFORE: usize = RATE as usize * 4 / 10;
+/// This much silence is a pause: the words so far are written down in case it's the end.
+const PAUSE_MS: u32 = 320;
+/// And this much is the end. In a conversation people stop to think.
+const END_ASLEEP_MS: u32 = 450;
+const END_AWAKE_MS: u32 = 850;
+/// Less talking than this is a cough or a door.
+const LEAST_MS: u32 = 180;
+/// Asleep, only the start matters: that's where the name is.
+const MOST_ASLEEP: usize = RATE as usize * 8;
+const MOST_AWAKE: usize = RATE as usize * 60;
+
+/// In a conversation, rather than waiting for the name.
+static AWAKE: AtomicBool = AtomicBool::new(false);
+/// Counts starts and stops: a listener from before the last one ends itself.
+static TURN: AtomicU64 = AtomicU64::new(0);
+/// How loud the last moment was, as the bits of an f32: for George to move to.
+static LOUDNESS: AtomicU32 = AtomicU32::new(0);
+static PROBLEM: Mutex<String> = Mutex::new(String::new());
+
+#[derive(Debug, PartialEq)]
+enum News {
+    Start(u64),
+    /// A pause, with everything said in this utterance.
+    Pause(u64, Vec<i16>),
+    /// It went on after all.
+    More(u64),
+    /// Over. The sound comes along only if it isn't what the last pause had.
+    End(u64, Option<Vec<i16>>),
+    /// It wasn't speech.
+    Nothing(u64),
+}
+
+struct Utterance {
+    id: u64,
+    samples: Vec<i16>,
+    loud_ms: u32,
+    quiet_ms: u32,
+    peak: f32,
+    paused: bool,
+}
+
+/// Cuts a stream of sound into utterances. Rooms and microphones differ a great deal in
+/// how loud they are, so speech is told from the background that's there at the time.
+struct Cutter {
+    frame: Vec<i16>,
+    before: VecDeque<i16>,
+    /// Which of the last frames were loud.
+    recent: VecDeque<bool>,
+    floor: f32,
+    now: Option<Utterance>,
+    next: u64,
+}
+
+fn level(samples: &[i16]) -> f32 {
+    let sum: f64 = samples.iter().map(|s| f64::from(*s).powi(2)).sum();
+    ((sum / samples.len().max(1) as f64).sqrt() / f64::from(i16::MAX)) as f32
+}
+
+impl Cutter {
+    fn new(first: u64) -> Self {
+        Cutter { frame: Vec::with_capacity(FRAME), before: VecDeque::new(), recent: VecDeque::new(), floor: 0.004, now: None, next: first }
+    }
+
+    fn push(&mut self, samples: &[i16], awake: bool) -> Vec<News> {
+        let mut news = Vec::new();
+        for sample in samples {
+            self.frame.push(*sample);
+            if self.frame.len() == FRAME {
+                let frame = std::mem::replace(&mut self.frame, Vec::with_capacity(FRAME));
+                self.take(&frame, awake, &mut news);
+            }
+        }
+        news
+    }
+
+    fn take(&mut self, frame: &[i16], awake: bool, news: &mut Vec<News>) {
+        let level = level(frame);
+        // The background: found at once when it falls, and followed slowly when it rises,
+        // so that music left on becomes part of it and a sentence doesn't.
+        self.floor = if level < self.floor { self.floor + (level - self.floor) * 0.25 } else { (self.floor * 1.0035).min(level) }.max(0.0003);
+        let loud = level > self.floor * 3.0 + 0.002;
+        self.recent.push_back(loud);
+        if self.recent.len() > 8 {
+            self.recent.pop_front();
+        }
+        let Some(now) = &mut self.now else {
+            self.before.extend(frame);
+            while self.before.len() > BEFORE {
+                self.before.pop_front();
+            }
+            if self.recent.iter().filter(|l| **l).count() >= 5 {
+                let id = self.next;
+                self.next += 1;
+                self.now = Some(Utterance { id, samples: self.before.drain(..).collect(), loud_ms: 5 * FRAME_MS, quiet_ms: 0, peak: level, paused: false });
+                news.push(News::Start(id));
+            }
+            return;
+        };
+        now.samples.extend(frame);
+        now.peak = now.peak.max(level);
+        if loud && level > now.peak * 0.12 {
+            now.loud_ms += FRAME_MS;
+            now.quiet_ms = 0;
+            if std::mem::take(&mut now.paused) {
+                news.push(News::More(now.id));
+            }
+        } else {
+            now.quiet_ms += FRAME_MS;
+        }
+        let spoke = now.loud_ms >= LEAST_MS;
+        if spoke && !now.paused && now.quiet_ms >= PAUSE_MS {
+            now.paused = true;
+            news.push(News::Pause(now.id, now.samples.clone()));
+        }
+        let over = now.quiet_ms >= if awake { END_AWAKE_MS } else { END_ASLEEP_MS };
+        if over || now.samples.len() >= if awake { MOST_AWAKE } else { MOST_ASLEEP } {
+            if let Some(done) = self.now.take() {
+                news.push(if !spoke { News::Nothing(done.id) } else { News::End(done.id, (!done.paused).then_some(done.samples)) });
+            }
+            self.recent.clear();
+        }
+    }
+}
+
+/// From what the microphone gives to 16 kHz, one channel. Keeps its place between chunks.
+struct Thinner {
+    channels: usize,
+    step: f64,
+    at: f64,
+    sum: f64,
+    count: u32,
+}
+
+impl Thinner {
+    fn new(rate: u32, channels: u16) -> Self {
+        Thinner { channels: usize::from(channels.max(1)), step: f64::from(RATE) / f64::from(rate.max(1)), at: 0.0, sum: 0.0, count: 0 }
+    }
+
+    fn push(&mut self, chunk: &[i16]) -> Vec<i16> {
+        let mut out = Vec::with_capacity((chunk.len() as f64 / self.channels as f64 * self.step) as usize + 1);
+        for frame in chunk.chunks_exact(self.channels) {
+            self.sum += frame.iter().map(|s| f64::from(*s)).sum::<f64>() / self.channels as f64;
+            self.count += 1;
+            self.at += self.step;
+            while self.at >= 1.0 {
+                self.at -= 1.0;
+                out.push((self.sum / f64::from(self.count.max(1))) as i16);
+                if self.at < 1.0 {
+                    self.sum = 0.0;
+                    self.count = 0;
+                }
+            }
+        }
+        out
+    }
+}
+
+pub fn loudness() -> f32 {
+    f32::from_bits(LOUDNESS.load(SeqCst))
+}
+
+/// Start listening. Harmless if it already is.
+#[tauri::command]
+pub fn ear_start(app: AppHandle) -> Result<(), String> {
+    if stt::microphone_refused() {
+        return Err("George isn't allowed to use the microphone. Press Allow next to Microphone in George's Settings.".into());
+    }
+    let turn = TURN.fetch_add(1, SeqCst) + 1;
+    AWAKE.store(false, SeqCst);
+    if let Ok(mut problem) = PROBLEM.lock() {
+        problem.clear();
+    }
+    std::thread::spawn(move || {
+        crate::note("ear: on");
+        let mut first = crate::now_ms();
+        while TURN.load(SeqCst) == turn {
+            match listen(&app, turn, &mut first) {
+                Ok(()) => {}
+                Err(e) => {
+                    let new = PROBLEM.lock().is_ok_and(|mut p| std::mem::replace(&mut *p, e.clone()) != e);
+                    if new {
+                        crate::note(&format!("ear: {e}"));
+                        let _ = app.emit_to("main", "ear:problem", &e);
+                    }
+                    // No microphone now: one may be plugged in.
+                    std::thread::sleep(Duration::from_secs(3));
+                }
+            }
+        }
+        if TURN.load(SeqCst) == turn + 1 {
+            LOUDNESS.store(0, SeqCst);
+        }
+        crate::note("ear: off");
+    });
+    Ok(())
+}
+
+/// Hear one microphone out, until it's another's turn or it goes quiet altogether.
+fn listen(app: &AppHandle, turn: u64, first: &mut u64) -> Result<(), String> {
+    let (heard, sound) = channel::<Vec<i16>>();
+    let device = stt::microphone_name();
+    // It belongs to this thread, and closes when this ends.
+    let (_stream, rate, channels) = stt::open_microphone(None, move |chunk| drop(heard.send(chunk)))?;
+    let (mut thinner, mut cutter) = (Thinner::new(rate, channels), Cutter::new(*first));
+    let mut checked = Instant::now();
+    while TURN.load(SeqCst) == turn {
+        match sound.recv_timeout(Duration::from_secs(3)) {
+            Ok(chunk) => {
+                let awake = AWAKE.load(SeqCst);
+                let heard = thinner.push(&chunk);
+                LOUDNESS.store(level(&heard).to_bits(), SeqCst);
+                for news in cutter.push(&heard, awake) {
+                    let wav = |samples: &[i16]| stt::encode_take(samples, 1, RATE).unwrap_or_default();
+                    let _ = match &news {
+                        News::Start(id) => app.emit_to("main", "ear:start", json!({ "id": id })),
+                        News::Pause(id, samples) => app.emit_to("main", "ear:pause", json!({ "id": id, "wav": wav(samples) })),
+                        News::More(id) => app.emit_to("main", "ear:more", json!({ "id": id })),
+                        News::End(id, samples) => app.emit_to("main", "ear:end", json!({ "id": id, "wav": samples.as_deref().map(wav) })),
+                        News::Nothing(id) => app.emit_to("main", "ear:nothing", json!({ "id": id })),
+                    };
+                }
+                *first = cutter.next;
+            }
+            // Unplugged, or the computer slept: open whatever there is now.
+            Err(RecvTimeoutError::Timeout | RecvTimeoutError::Disconnected) => return Ok(()),
+        }
+        // Headphones put on: listen through those, as everything else does.
+        if checked.elapsed() > Duration::from_secs(4) {
+            checked = Instant::now();
+            if stt::microphone_name() != device {
+                return Ok(());
+            }
+        }
+    }
+    Ok(())
+}
+
+#[tauri::command]
+pub fn ear_stop() {
+    TURN.fetch_add(1, SeqCst);
+}
+
+/// Told when a conversation begins and ends: in one, a sentence may have longer pauses.
+#[tauri::command]
+pub fn ear_awake(on: bool) {
+    AWAKE.store(on, SeqCst);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn tone(ms: u32, loudness: f32) -> Vec<i16> {
+        (0..RATE * ms / 1000).map(|i| ((i as f32 * 0.19).sin() * loudness * 32767.0) as i16).collect()
+    }
+
+    /// The kinds of news, in order.
+    fn kinds(news: &[News]) -> String {
+        news.iter().map(|n| match n { News::Start(_) => 'S', News::Pause(..) => 'P', News::More(_) => 'M', News::End(_, Some(_)) => 'E', News::End(_, None) => 'e', News::Nothing(_) => 'n' }).collect()
+    }
+
+    #[test]
+    fn sentences_are_cut_at_silences() {
+        let mut cutter = Cutter::new(1);
+        let sound = [tone(1500, 0.001), tone(900, 0.1), tone(1200, 0.001), tone(700, 0.1), tone(1200, 0.001)].concat();
+        let news = cutter.push(&sound, false);
+        assert_eq!(kinds(&news), "SPeSPe");
+        // The sound has the moment before it was noticed, and all of the words.
+        let News::Pause(1, said) = &news[1] else { panic!() };
+        assert!((said.len() as u32 * 1000 / RATE) > 1200, "{}", said.len());
+    }
+
+    #[test]
+    fn in_a_conversation_a_breath_is_not_the_end() {
+        let sound = [tone(1500, 0.001), tone(600, 0.1), tone(600, 0.001), tone(600, 0.1), tone(1200, 0.001)].concat();
+        assert_eq!(kinds(&Cutter::new(1).push(&sound, true)), "SPMPe");
+        assert_eq!(kinds(&Cutter::new(1).push(&sound, false)), "SPeSPe");
+    }
+
+    #[test]
+    fn a_knock_is_nothing_and_music_becomes_the_background() {
+        let knock = [tone(1500, 0.001), tone(110, 0.3), tone(1500, 0.001)].concat();
+        assert!(matches!(kinds(&Cutter::new(1).push(&knock, false)).as_str(), "" | "Sn"));
+        let mut cutter = Cutter::new(1);
+        cutter.push(&tone(30_000, 0.02), false);
+        // Half a minute in, it's no longer taken for someone talking; a voice over it is.
+        assert_eq!(kinds(&cutter.push(&tone(8_000, 0.02), false)), "");
+        assert!(kinds(&cutter.push(&[tone(900, 0.25), tone(1500, 0.02)].concat(), false)).starts_with('S'));
+    }
+
+    #[test]
+    fn any_microphone_comes_out_the_same() {
+        for (rate, channels) in [(48_000u32, 2u16), (44_100, 1), (16_000, 1)] {
+            let mut thinner = Thinner::new(rate, channels);
+            let one: Vec<i16> = vec![1000; 480 * usize::from(channels)];
+            let out: usize = (0..rate / 480).map(|_| thinner.push(&one)).inspect(|o| assert!(o.iter().all(|s| (*s - 1000).abs() <= 1))).map(|o| o.len()).sum();
+            assert!((out as i64 - 16_000).abs() < 400, "{rate}: {out}");
+        }
+    }
+
+    /// Real speech from a file: `EAR_WAV=x.wav cargo test -- --ignored --nocapture a_recording`
+    #[test]
+    #[ignore]
+    fn a_recording() {
+        let mut wav = hound::WavReader::open(std::env::var("EAR_WAV").unwrap()).unwrap();
+        let sound: Vec<i16> = wav.samples::<i16>().map(|s| s.unwrap()).collect();
+        let awake = std::env::var("EAR_AWAKE").is_ok();
+        for news in Cutter::new(1).push(&sound, awake) {
+            match news {
+                News::Pause(id, s) => {
+                    println!("pause {id} {} ms", s.len() / 16);
+                    let mut out = hound::WavWriter::create(format!("{}.{id}.wav", std::env::var("EAR_WAV").unwrap()), wav.spec()).unwrap();
+                    s.iter().for_each(|s| out.write_sample(*s).unwrap());
+                }
+                News::End(id, s) => println!("end {id} {:?}", s.map(|s| s.len() / 16)),
+                other => println!("{other:?}"),
+            }
+        }
+    }
+}
