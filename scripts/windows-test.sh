@@ -13,4 +13,4 @@ for l in sys.stdin:
     if m.get('reason')=='compiler-artifact' and m.get('executable') and m['target']['name']=='george_lib': print(m['executable'])" | tail -1)
 [ -n "$exe" ] || { cargo xwin test --target aarch64-pc-windows-msvc --lib --no-run; exit 1; }
 scp -q -F "$vm/ssh_config" "$exe" george-test:george-tests.exe
-ssh -q -F "$vm/ssh_config" george-test "george-tests.exe $*"
+ssh -q -F "$vm/ssh_config" george-test "${GEORGE_TEST_ENV:+set $GEORGE_TEST_ENV&} george-tests.exe $*"

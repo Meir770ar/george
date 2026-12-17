@@ -4,6 +4,7 @@ import { cannotListen, useEar } from "../lib/hands";
 import { Channel, invoke } from "@tauri-apps/api/core";
 import { companyOf, HARNESS_NAMES, signedOut, useStore } from "../store";
 import type { HarnessId, Machine, Offer } from "../types";
+import { runJob, tellJob, useAnyRunning, useJob } from "../lib/downloads";
 import { speak, stopSpeaking, useVoice } from "../lib/voice";
 import { IconCheck, IconCopy, IconDownload, IconPlay, IconStop } from "./icons";
 
@@ -22,6 +23,8 @@ export async function refreshMachine(): Promise<Machine | null> {
 
 const mb = (bytes: number) =>
   bytes >= 1e9 ? `${(bytes / 1e9).toFixed(1)} GB` : `${Math.round(bytes / 1e6)} MB`;
+
+const percent = (done: number, total: number) => Math.min(100, Math.round((done / Math.max(1, total)) * 100));
 
 function Badge({ ok, children }: { ok: boolean; children: ReactNode }) {
   return <span className={"badge" + (ok ? " ok" : "")}>{children}</span>;
@@ -95,37 +98,29 @@ function CopyLine({ text }: { text: string }) {
 
 /** Runs one of the installers and shows what it prints. */
 function Installer({ tool, label, onDone }: { tool: "whisper" | "agent-desktop"; label: string; onDone: () => void }) {
-  const [state, setState] = useState<"idle" | "running" | "failed">("idle");
-  const [lines, setLines] = useState<string[]>([]);
-  const [error, setError] = useState("");
+  const job = `install:${tool}`;
+  const { running, lines, error } = useJob(job);
   const log = useRef<HTMLPreElement>(null);
 
   useEffect(() => {
     if (log.current) log.current.scrollTop = log.current.scrollHeight;
   }, [lines]);
 
-  const run = async () => {
-    setState("running");
-    setLines([]);
-    setError("");
-    const onLine = new Channel<string>();
-    onLine.onmessage = (line) => setLines((all) => [...all.slice(-200), line]);
-    try {
+  const run = () =>
+    runJob(job, async () => {
+      let all: string[] = [];
+      const onLine = new Channel<string>();
+      onLine.onmessage = (line) => tellJob(job, { lines: (all = [...all.slice(-200), line]) });
       await invoke("install_tool", { tool, onLine });
       await refreshMachine();
-      setState("idle");
       onDone();
-    } catch (e) {
-      setError(String(e));
-      setState("failed");
-    }
-  };
+    });
 
   return (
     <div className="installer">
-      <button className="btn" onClick={() => void run()} disabled={state === "running"}>
-        {state === "running" ? <span className="spinner" /> : <IconDownload size={15} />}
-        {state === "running" ? "Installing…" : label}
+      <button className="btn" onClick={() => void run()} disabled={running}>
+        {running ? <span className="spinner" /> : <IconDownload size={15} />}
+        {running ? "Installing…" : label}
       </button>
       {lines.length > 0 && (
         <pre className="install-log" ref={log}>
@@ -295,26 +290,25 @@ function ModelRow({ id }: { id: string }) {
   const model = useStore((s) => s.machine?.models.find((m) => m.id === id));
   const chosen = useStore((s) => s.settings.sttModel === id);
   const setSetting = useStore((s) => s.setSetting);
-  const [progress, setProgress] = useState<{ done: number; total: number } | null>(null);
-  const [error, setError] = useState("");
+  const job = `model:${id}`;
+  const { running, done, total, error } = useJob(job);
+  const another = useAnyRunning("model:") && !running;
   if (!model) return null;
 
-  const download = async () => {
-    setError("");
-    setProgress({ done: 0, total: model.bytes });
-    const onProgress = new Channel<{ done: number; total: number }>();
-    onProgress.onmessage = (p) => setProgress(p);
-    try {
-      await invoke("whisper_download", { id, onProgress });
-      await refreshMachine();
-      setSetting("sttModel", id);
-    } catch (e) {
-      if (String(e) !== "cancelled") setError(String(e));
-    }
-    setProgress(null);
-  };
+  const download = () =>
+    runJob(
+      job,
+      async () => {
+        const onProgress = new Channel<{ done: number; total: number }>();
+        onProgress.onmessage = (at) => tellJob(job, at);
+        await invoke("whisper_download", { id, onProgress });
+        await refreshMachine();
+        setSetting("sttModel", id);
+      },
+      model.bytes,
+    );
 
-  const pct = progress ? Math.min(100, Math.round((progress.done / Math.max(1, progress.total)) * 100)) : 0;
+  const pct = percent(done, total);
   return (
     <div className={"model-row" + (chosen && model.downloaded ? " chosen" : "")}>
       <button className="model-pick" disabled={!model.downloaded} onClick={() => setSetting("sttModel", id)}>
@@ -325,7 +319,7 @@ function ModelRow({ id }: { id: string }) {
         </span>
       </button>
       <div className="model-side">
-        {progress ? (
+        {running ? (
           <>
             <div className="progress" aria-label={`Downloading, ${pct}%`}>
               <div style={{ width: `${pct}%` }} />
@@ -346,7 +340,7 @@ function ModelRow({ id }: { id: string }) {
             </button>
           </>
         ) : (
-          <button className="btn small" onClick={() => void download()}>
+          <button className="btn small" disabled={another} title={another ? "Another model is downloading" : undefined} onClick={() => void download()}>
             <IconDownload size={14} /> {mb(model.bytes)}
           </button>
         )}
@@ -481,6 +475,80 @@ const SAMPLES: Record<string, string> = {
   ar: "مرحباً، أنا مايلو. كيف أساعدك؟",
 };
 
+const BLUE = "blue";
+
+/** Getting BlueTTS, and removing it. */
+function BlueRow({ onChange }: { onChange: () => void }) {
+  const [status, setStatus] = useState<{ installed: boolean; cannot: string; bytes: number } | null>(null);
+  const { running, done, total, what, error } = useJob(BLUE);
+  const look = () => void invoke<typeof status>("blue_status").then(setStatus).catch(() => {});
+  useEffect(look, [running]);
+  if (!status) return null;
+
+  const download = () =>
+    runJob(
+      BLUE,
+      async () => {
+        const onProgress = new Channel<{ done: number; total: number; what: string }>();
+        onProgress.onmessage = (at) => tellJob(BLUE, at);
+        await invoke("blue_install", { onProgress });
+        // The reason it was wanted. Another voice picked meanwhile is left alone.
+        const { settings, setSetting } = useStore.getState();
+        if (!settings.voice || settings.voice.startsWith("blue:")) setSetting("voice", settings.voice || "blue:noa");
+      },
+      status.bytes,
+    );
+  const remove = async () => {
+    stopSpeaking();
+    await invoke("blue_remove").catch((e) => tellJob(BLUE, { error: String(e) }));
+    const { settings, setSetting } = useStore.getState();
+    const left = await invoke<string[]>("blue_voices").catch(() => [] as string[]);
+    if (!left.length && settings.voice.startsWith("blue:")) setSetting("voice", "");
+    look();
+    onChange();
+  };
+  const pct = percent(done, total);
+  return (
+    <div className="model-row">
+      <div className="model-pick">
+        <span className="choice-text">
+          <span className="choice-title">BlueTTS</span>
+          <span className="choice-note">
+            {status.cannot || (running ? `${what || "Downloading"}… You can close this, it goes on.` : "Four voices that speak Hebrew, English, Spanish, Italian and German, offline on this computer.")}
+          </span>
+        </span>
+      </div>
+      <div className="model-side">
+        {running ? (
+          <>
+            <div className="progress" aria-label={`${what || "Downloading"}, ${pct}%`}>
+              <div style={{ width: `${pct}%` }} />
+            </div>
+            <span className="model-size">{pct}%</span>
+            <button className="icon-btn" title="Stop the download" onClick={() => void invoke("blue_cancel")}>
+              <IconStop size={15} />
+            </button>
+          </>
+        ) : status.installed ? (
+          <>
+            <Badge ok>Ready</Badge>
+            <button className="link" onClick={() => void remove()}>
+              Remove
+            </button>
+          </>
+        ) : (
+          !status.cannot && (
+            <button className="btn small" onClick={() => void download()}>
+              <IconDownload size={14} /> {mb(status.bytes)}
+            </button>
+          )
+        )}
+      </div>
+      {error && <div className="field-error wide">{error}</div>}
+    </div>
+  );
+}
+
 export function SpeakPanel() {
   const machine = useStore((s) => s.machine);
   const settings = useStore((s) => s.settings);
@@ -490,9 +558,11 @@ export function SpeakPanel() {
   const mine = machine?.language ?? "en";
   const [all, setAll] = useState(false);
   const [blue, setBlue] = useState<string[]>([]);
+  const { running: fetchingBlue } = useJob(BLUE);
+  // Looked for again when its download ends, whether or not this page was open for it.
   useEffect(() => {
     void invoke<string[]>("blue_voices").then(setBlue).catch(() => {});
-  }, []);
+  }, [fetchingBlue]);
   // The Mac's own language and English first: that's what most answers are in.
   const close = voices.filter(([, locale]) => locale.startsWith(mine) || locale.startsWith("en_US") || locale.startsWith("en_GB"));
   const shown = all || close.length === 0 ? voices : close;
@@ -508,9 +578,12 @@ export function SpeakPanel() {
       <div className="choices">
         <Choice chosen={!settings.voice} onPick={() => setSetting("voice", "")} title="No voice" note="Answers stay in writing." />
       </div>
+      <div className="list-label">BlueTTS · natural voices</div>
+      <div className="models">
+        <BlueRow onChange={() => void invoke<string[]>("blue_voices").then(setBlue).catch(() => {})} />
+      </div>
       {blue.length > 0 && (
         <>
-          <div className="list-label">BlueTTS · natural voices running on this {COMPUTER}</div>
           <div className="voice-list">
             {blue.map((name) => {
               const id = `blue:${name}`;
@@ -519,7 +592,7 @@ export function SpeakPanel() {
                   <button className="voice-pick" onClick={() => setSetting("voice", id)}>
                     <span className="choice-radio">{settings.voice === id && <IconCheck size={13} />}</span>
                     <span className="choice-title">{name[0].toUpperCase() + name.slice(1)}</span>
-                    <span className="voice-locale">he-IL</span>
+                    <span className="voice-locale">Hebrew, English and more</span>
                   </button>
                   <button className="icon-btn" title="Listen" onClick={() => preview(id, "he_IL")}>
                     {speaking === `preview:${id}` ? <IconStop size={15} /> : <IconPlay size={15} />}
@@ -528,9 +601,9 @@ export function SpeakPanel() {
               );
             })}
           </div>
-          <div className="list-label">Voices of your {COMPUTER}</div>
         </>
       )}
+      <div className="list-label">Voices of your {COMPUTER}</div>
       <div className="voice-list">
         {shown.map(([name, locale]) => (
           <div key={name + locale} className={"voice" + (settings.voice === name ? " chosen" : "")}>

@@ -76,6 +76,8 @@ shows you the words, counts down, and goes unless you cancel.
 
 - **Learn by watching.** Press record and do the thing once; he can keep it as a routine.
 - **Switch agents midway.** The next one is told what it missed.
+- **Answer aloud**, in your computer's own voices or in [BlueTTS](https://github.com/maxmelichov/BlueTTS), natural
+  voices for Hebrew and four more languages that George can install and run offline.
 - **Work on your phone**, from the phone or from the computer. See [Android](#android).
 
 ## Bring your own agent
@@ -232,7 +234,8 @@ The parts, under `src-tauri/src` unless said otherwise:
   decides what counts as something that can't be taken back.
 - `confirm.rs` asks before what can't be taken back, and `guard.rs` yields to the user's
   own hands. Changes here need tests.
-- `stt.rs`, `whisper.rs` and `tts.rs` listen and speak; `recorder.rs` learns by watching.
+- `stt.rs`, `whisper.rs` and `tts.rs` listen and speak, `blue.rs` installs and runs BlueTTS, and
+  `recorder.rs` learns by watching.
 - `phone.rs` is the Mac's side of the Android app; `PHONE.md` is how the two talk.
 - `node scripts/timings.mjs` sums up where the time goes.
 - `android` is the phone app, in Kotlin.

@@ -2,6 +2,7 @@ mod acp;
 mod act;
 mod bar;
 mod buddy;
+mod blue;
 mod chat;
 mod confirm;
 mod controller;
@@ -252,6 +253,11 @@ pub fn run() {
             pointer::desktop::controller_desktop_mouse,
             pointer::desktop::controller_type_text,
             tts::blue_voices,
+            blue::blue_status,
+            blue::blue_install,
+            blue::blue_cancel,
+            blue::blue_remove,
+            blue::blue_warm,
             update::update_ready,
             update::update_restart,
             set_talk_shortcut,
@@ -318,6 +324,7 @@ pub fn run() {
                 app.state::<tts::Speaker>().hush();
                 app.state::<whisper::Whisper>().shutdown();
                 live::close();
+                blue::rest();
             }
         });
 }

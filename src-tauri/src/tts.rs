@@ -38,15 +38,19 @@ impl Speaker {
     }
 }
 
-/// BlueTTS, a local voice server some Macs run: far more natural than `say`, when
-/// it's there. Its voices are named `blue:<voice>` in George's settings.
+/// BlueTTS is far more natural than the computer's own voices. George can install it (see
+/// `blue.rs`), and also uses a server of it that some Macs run. Its voices are named
+/// `blue:<voice>` in the settings.
 const BLUE_URL: &str = "http://127.0.0.1:4620";
 /// An unknown voice takes that server down, so only these get through.
-const BLUE_VOICES: &[&str] = &["noa", "lily", "adam", "daniel"];
+const BLUE_VOICES: &[&str] = crate::blue::VOICES;
 
-/// The BlueTTS voices, if its server is running on this Mac; empty otherwise.
+/// The BlueTTS voices, if it's installed or its server is running here; empty otherwise.
 #[tauri::command]
 pub async fn blue_voices() -> Vec<String> {
+    if crate::blue::installed() {
+        return BLUE_VOICES.iter().map(|v| v.to_string()).collect();
+    }
     let Ok(client) = reqwest::Client::builder().timeout(std::time::Duration::from_secs(2)).build() else {
         return Vec::new();
     };
@@ -63,6 +67,9 @@ pub(crate) async fn blue_wav(text: &str, voice: &str) -> Result<Vec<u8>, String>
     const DOWN: &str = "The BlueTTS voice server isn't running.";
     if !BLUE_VOICES.contains(&voice) {
         return Err(format!("Unknown voice: {voice}"));
+    }
+    if crate::blue::installed() {
+        return crate::blue::wav(text, voice).await;
     }
     let client = reqwest::Client::builder()
         .timeout(std::time::Duration::from_secs(30))

@@ -168,6 +168,12 @@ export function App() {
     void invoke("set_talk_shortcut", { keys: onboarded ? talkKey : "" }).catch(() => {});
   }, [onboarded, talkKey]);
 
+  // A natural voice takes seconds to load: ready before there's something to say.
+  const natural = useStore((s) => s.settings.voice.startsWith("blue:") && s.settings.autoSpeak && !s.settings.muted);
+  useEffect(() => {
+    if (natural) void invoke("blue_warm").catch(() => {});
+  }, [natural]);
+
   // Hold the shortcut anywhere to talk; let go and it's sent.
   useEffect(() => {
     let downAt = 0;
