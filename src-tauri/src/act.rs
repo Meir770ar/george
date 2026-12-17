@@ -290,6 +290,11 @@ pub fn switch_tab(words: &str) -> Result<String, String> {
             open.push(thing.name);
         }
     }
+    // Of several, one called exactly that is the one meant: "Wikipedia", not "Eiffel Tower - Wikipedia".
+    let exactly = |name: &str| clean(name).to_lowercase().split_whitespace().collect::<Vec<_>>() == wanted.iter().map(String::as_str).collect::<Vec<_>>();
+    if fits.len() > 1 && fits.iter().filter(|(_, t)| exactly(&t.name)).count() == 1 {
+        fits.retain(|(_, t)| exactly(&t.name));
+    }
     match fits.as_slice() {
         [(browser, tab)] => {
             desk(&["click", &tab.handle])?;
