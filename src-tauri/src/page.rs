@@ -19,6 +19,27 @@ static PAGES: Mutex<Option<HashMap<String, String>>> = Mutex::new(None);
 static NEXT: AtomicU64 = AtomicU64::new(1);
 /// The window of a page that's still being written: it fills as the words come.
 static DRAFT: Mutex<Option<String>> = Mutex::new(None);
+/// Windows of closed pages, hidden and kept for the next. A page's window is a panel,
+/// and macOS ends George if a window made into one is destroyed, so none ever is.
+static IDLE: Mutex<Vec<String>> = Mutex::new(Vec::new());
+
+/// Take a page off the screen: its window is hidden and kept for another.
+fn put_away(app: &AppHandle, label: &str) {
+    if let Ok(mut pages) = PAGES.lock() {
+        if let Some(pages) = pages.as_mut() {
+            pages.remove(label);
+        }
+    }
+    if let Some(window) = app.get_webview_window(label) {
+        let _ = window.hide();
+        let _ = app.emit_to(label, "page:html", json!({ "html": "", "title": "", "done": false }));
+        if let Ok(mut idle) = IDLE.lock() {
+            if !idle.iter().any(|l| l == label) {
+                idle.push(label.to_string());
+            }
+        }
+    }
+}
 /// The most a page may be.
 const MOST: usize = 200_000;
 /// Pages up at once.
@@ -63,7 +84,7 @@ pub fn draft(app: &AppHandle, place: [f64; 4], html: &str) -> Result<(), String>
     let label = match label {
         Some(label) => label,
         None => {
-            let label = open(app, place, "", "Building the page…")?;
+            let label = open(app, place, "", "Building the page…", false)?;
             *DRAFT.lock().map_err(|e| e.to_string())? = Some(label.clone());
             label
         }
@@ -77,14 +98,7 @@ pub fn draft(app: &AppHandle, place: [f64; 4], html: &str) -> Result<(), String>
 /// A page begun and never finished goes: it was cut short.
 pub fn abandon(app: &AppHandle) {
     if let Some(label) = DRAFT.lock().ok().and_then(|mut d| d.take()) {
-        if let Some(window) = app.get_webview_window(&label) {
-            let _ = window.destroy();
-        }
-        if let Ok(mut pages) = PAGES.lock() {
-            if let Some(pages) = pages.as_mut() {
-                pages.remove(&label);
-            }
-        }
+        put_away(app, &label);
     }
 }
 
@@ -109,19 +123,30 @@ pub fn show(app: &AppHandle, place: [f64; 4], html: &str) -> Result<String, Stri
         let _ = app.emit_to(&label, "page:html", json!({ "html": html, "title": title, "done": true }));
         return Ok(title);
     }
-    open(app, place, html, &title)?;
+    open(app, place, html, &title, true)?;
     Ok(title)
 }
 
 /// A window for a page, placed and shown. Says what it's called.
-fn open(app: &AppHandle, [x, y, w, h]: [f64; 4], html: &str, title: &str) -> Result<String, String> {
-    let label = format!("page-{}", NEXT.fetch_add(1, SeqCst));
+fn open(app: &AppHandle, [x, y, w, h]: [f64; 4], html: &str, title: &str, done: bool) -> Result<String, String> {
+    // A window a closed page left, if there is one.
+    let spare = IDLE.lock().ok().and_then(|mut idle| {
+        while let Some(label) = idle.pop() {
+            if app.get_webview_window(&label).is_some() {
+                return Some(label);
+            }
+        }
+        None
+    });
+    let label = spare.clone().unwrap_or_else(|| format!("page-{}", NEXT.fetch_add(1, SeqCst)));
     {
         let mut pages = PAGES.lock().map_err(|e| e.to_string())?;
         let pages = pages.get_or_insert_with(HashMap::new);
-        // Ones the user closed with the window's own means are gone already.
         pages.retain(|label, _| app.get_webview_window(label).is_some());
         if pages.len() >= MOST_UP {
+            if let (Some(label), Ok(mut idle)) = (spare, IDLE.lock()) {
+                idle.push(label);
+            }
             return Err("there are too many pages up already: the user can close some".into());
         }
         pages.insert(label.clone(), html.to_string());
@@ -129,6 +154,22 @@ fn open(app: &AppHandle, [x, y, w, h]: [f64; 4], html: &str, title: &str) -> Res
     let title = title.to_string();
     // Room for the bar on top, and never smaller than can be read.
     let (w, h) = (w.max(320.0), h.max(220.0) + 40.0);
+    if let Some(window) = app.get_webview_window(&label).filter(|_| IDLE.lock().is_ok_and(|i| !i.contains(&label))).filter(|w| !w.is_visible().unwrap_or(true)) {
+        let (tell, told) = std::sync::mpsc::channel();
+        let heading = title.clone();
+        app.run_on_main_thread(move || {
+            let _ = window.set_title(&heading);
+            #[cfg(windows)]
+            let placed = window.set_position(tauri::PhysicalPosition::new(x, y - 40.0)).and_then(|()| window.set_size(tauri::PhysicalSize::new(w, h)));
+            #[cfg(not(windows))]
+            let placed = window.set_position(tauri::LogicalPosition::new(x, y - 40.0)).and_then(|()| window.set_size(tauri::LogicalSize::new(w, h)));
+            let _ = tell.send(placed.and_then(|()| window.show()).map_err(|e| e.to_string()));
+        })
+        .map_err(|e| e.to_string())?;
+        told.recv_timeout(Duration::from_secs(5)).map_err(|_| "couldn't show the page".to_string())??;
+        let _ = app.emit_to(&label, "page:html", json!({ "html": html, "title": if done { title.as_str() } else { "" }, "done": done }));
+        return Ok(label);
+    }
     let (tell, told) = std::sync::mpsc::channel();
     let (on, name, heading) = (app.clone(), label.clone(), title.clone());
     app.run_on_main_thread(move || {
@@ -226,12 +267,7 @@ pub fn page_save(window: tauri::WebviewWindow) -> Result<String, String> {
 
 #[tauri::command]
 pub fn page_close(window: tauri::WebviewWindow) {
-    if let Ok(mut pages) = PAGES.lock() {
-        if let Some(pages) = pages.as_mut() {
-            pages.remove(window.label());
-        }
-    }
-    let _ = window.destroy();
+    put_away(window.app_handle(), window.label());
 }
 
 #[cfg(test)]

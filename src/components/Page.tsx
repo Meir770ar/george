@@ -23,7 +23,12 @@ export function Page() {
   const [problem, setProblem] = useState("");
   useEffect(() => {
     // While George is still writing it, more comes as it's written.
-    const off = listen<{ html: string; title: string; done: boolean }>("page:html", ({ payload }) => setPage(payload));
+    // The same window may come back with another page: what was said of the last goes.
+    const off = listen<{ html: string; title: string; done: boolean }>("page:html", ({ payload }) => {
+      setPage(payload);
+      setSaved("");
+      setProblem("");
+    });
     void invoke<{ html: string; title: string; done: boolean }>("page_get").then((p) => setPage((now) => now ?? p));
     return () => void off.then((f) => f());
   }, []);
