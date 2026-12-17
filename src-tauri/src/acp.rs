@@ -60,6 +60,7 @@ pub struct Opening<'a> {
 pub fn command(cli: Cli, o: &Opening) -> Result<Command, String> {
     let who = about(cli.id());
     let mut cmd = sys::command(find_tool(who.command).ok_or_else(|| format!("{} isn't installed.", who.name))?);
+    crate::keys::give(&mut cmd, cli.id());
     match cli {
         Cli::Grok => {
             // An agent of our own: a shared one may be running with other permissions.
@@ -424,7 +425,10 @@ fn step_detail(tool: &Value) -> String {
 fn output(cli: Cli, args: &[&str]) -> Option<String> {
     let path = std::env::temp_dir().join(format!("george-{}-{}.txt", cli.id(), std::process::id()));
     let file = std::fs::File::create(&path).ok()?;
-    let mut child = sys::command(find_tool(about(cli.id()).command)?)
+    let mut cmd = sys::command(find_tool(about(cli.id()).command)?);
+    // With a key of the user's own it has models to offer, signed in or not.
+    crate::keys::give(&mut cmd, cli.id());
+    let mut child = cmd
         .args(args)
         .env("PATH", tools_path())
         .current_dir(home_dir())
@@ -447,7 +451,10 @@ fn output(cli: Cli, args: &[&str]) -> Option<String> {
 /// The first line it answers one question with. It would go on running after that.
 fn first_answer(cli: Cli, args: &[&str], question: &str) -> Option<String> {
     use std::io::{BufRead, Write};
-    let mut child = sys::command(find_tool(about(cli.id()).command)?)
+    let mut cmd = sys::command(find_tool(about(cli.id()).command)?);
+    // With a key of the user's own it has models to offer, signed in or not.
+    crate::keys::give(&mut cmd, cli.id());
+    let mut child = cmd
         .args(args)
         .env("PATH", tools_path())
         .current_dir(home_dir())
