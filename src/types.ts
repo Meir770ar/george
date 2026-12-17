@@ -127,6 +127,8 @@ export interface Settings {
   updates: boolean;
   /** A language code like "he", or "auto". */
   language: string;
+  /** The language George's own screens are in: "en", "he", or "auto" for the system's. */
+  uiLanguage: string;
   geminiKey: string;
   /** A voice of the Mac's; empty for none. */
   voice: string;

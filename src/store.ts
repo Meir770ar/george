@@ -1,5 +1,6 @@
 import { invoke } from "@tauri-apps/api/core";
 import { create } from "zustand";
+import { setLanguage } from "./i18n";
 import type { AgentModel, Conversation, HarnessId, Machine, Message, Offer, Routine, Settings } from "./types";
 
 const SETTINGS_KEY = "george.settings";
@@ -17,6 +18,7 @@ const DEFAULT_SETTINGS: Settings = {
   handsFree: false,
   updates: true,
   language: "auto",
+  uiLanguage: "auto",
   geminiKey: "",
   voice: "",
   autoSpeak: false,
@@ -186,6 +188,7 @@ export const useStore = create<State>((set, get) => ({
     const settings = { ...get().settings, [key]: value };
     set({ settings });
     save(SETTINGS_KEY, settings);
+    if (key === "uiLanguage") setLanguage(String(value));
   },
   setMachine: (machine) => set({ machine }),
   openConversation: (id) => set({ activeId: id }),

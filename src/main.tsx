@@ -8,6 +8,7 @@ import { Ink } from "./components/Ink";
 import { Page } from "./components/Page";
 import { loadChats } from "./store";
 import { WINDOWS } from "./lib/system";
+import { useLanguage } from "./i18n";
 import "./styles.css";
 
 // The same bundle runs in three windows: the app, the bar at the top of the screen,
@@ -16,9 +17,17 @@ const label = getCurrentWindow().label;
 if (WINDOWS) document.documentElement.classList.add("windows");
 if (label !== "main") document.documentElement.classList.add("bar-window");
 
+// Drawn again whenever the language changes, so every word follows it.
+function Root() {
+  useLanguage();
+  return label === "bar" ? <Bar /> : label === "buddy" ? <Buddy /> : label === "ink" ? <Ink /> : label.startsWith("page-") ? <Page /> : <App />;
+}
+
 const draw = () =>
   ReactDOM.createRoot(document.getElementById("root")!).render(
-    <React.StrictMode>{label === "bar" ? <Bar /> : label === "buddy" ? <Buddy /> : label === "ink" ? <Ink /> : label.startsWith("page-") ? <Page /> : <App />}</React.StrictMode>,
+    <React.StrictMode>
+      <Root />
+    </React.StrictMode>,
   );
 // Only the app keeps chats, and it opens with them.
 if (label === "main") void loadChats().finally(draw);
