@@ -1496,7 +1496,7 @@ dependencies = [
 
 [[package]]
 name = "george"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "aes-gcm",
  "base64 0.22.1",

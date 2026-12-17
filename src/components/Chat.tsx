@@ -200,7 +200,12 @@ function EarSwitch() {
   const on = useStore((s) => s.settings.handsFree);
   const able = useStore(() => !cannotListen());
   const awake = useEar((s) => s.state === "awake");
-  if (!able) return null;
+  if (!able)
+    return (
+      <button className="chip screen-switch" title="Talk with no key: say “Hey George”. Click to set it up." onClick={() => useStore.setState({ settingsOpen: true, settingsAt: "Listening" })}>
+        <span className="screen-dot" /> Hey George
+      </button>
+    );
   return (
     <button
       className={"chip screen-switch" + (on ? " on" : "")}
@@ -215,13 +220,18 @@ function EarSwitch() {
   );
 }
 
-/** Whether what's asked here is for the phone. Only there once one is paired. */
+/** Whether what's asked here is for the phone. With none paired, the way to pair one. */
 function PhoneSwitch() {
   const phones = usePhones((s) => s.phones);
   const target = usePhones((s) => s.target);
   const company = useStore(companyOf);
   const blind = useStore((s) => !!pickedModel(s, s.settings.harness)?.blind);
-  if (!phones.length) return null;
+  if (!phones.length)
+    return (
+      <button className="round ghost phone-switch" title="Have George work on your Android phone. Click to pair one." onClick={() => useStore.setState({ settingsOpen: true, settingsAt: "Phone" })}>
+        <IconPhone size={19} />
+      </button>
+    );
   const on = phones.find((p) => p.device === target);
   const reachable = phones.some((p) => p.connected);
   const title = blind

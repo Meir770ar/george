@@ -75,6 +75,8 @@ interface State {
   thinking: Record<string, boolean>;
   routines: Routine[];
   settingsOpen: boolean;
+  /** The page Settings is to open at, when something there is wanted. */
+  settingsAt: string | null;
   sidebarOpen: boolean;
 
   setSetting: <K extends keyof Settings>(key: K, value: Settings[K]) => void;
@@ -168,6 +170,7 @@ export const useStore = create<State>((set, get) => ({
   thinking: {},
   routines: [],
   settingsOpen: false,
+  settingsAt: null,
   sidebarOpen: true,
 
   setSetting: (key, value) => {

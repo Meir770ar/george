@@ -317,6 +317,12 @@ function General() {
 export function Settings() {
   const open = useStore((s) => s.settingsOpen);
   const [tab, setTab] = useState<Tab>("Assistant");
+  const at = useStore((s) => s.settingsAt);
+  useEffect(() => {
+    if (!open || !at) return;
+    setTab(at as Tab);
+    useStore.setState({ settingsAt: null });
+  }, [open, at]);
   const close = () => useStore.setState({ settingsOpen: false });
 
   useEffect(() => {
