@@ -708,7 +708,9 @@ function Composer({ conversationId, hero }: { conversationId: string | null; her
           <textarea
             ref={area}
             rows={1}
-            dir="auto"
+            // Empty, "auto" reads as left to right, and the placeholder would sit on the
+            // wrong side in Hebrew: follow the page until something is written.
+            dir={text ? "auto" : undefined}
             placeholder={onPhone ? t("Ask for something on {phone}", { phone: onPhone.name }) : t("Ask anything")}
             value={text}
             onChange={(e) => setText(e.target.value)}
