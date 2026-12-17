@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { COMPUTER, WINDOWS } from "../lib/system";
+import { COMPUTER } from "../lib/system";
+import { keysOf } from "../lib/keys";
 import { installedHarnesses, useStore } from "../store";
 import { DesktopPanel, FIRST_MODELS, HarnessPanel, ListenPanel, SpeakPanel, refreshMachine } from "./SetupPanels";
 import { useTrial } from "../lib/trial";
@@ -9,15 +10,6 @@ import { useEar } from "../lib/hands";
 import { IconArrowUp, IconCheck, IconMic, IconScreen, IconSpeaker } from "./icons";
 import { George } from "./George";
 import { Listening } from "./Listening";
-
-const KEYS: Record<string, string> = WINDOWS
-  ? { ctrl: "Ctrl", alt: "Alt", shift: "Shift", super: "Win", cmd: "Win" }
-  : { ctrl: "⌃", alt: "⌥", shift: "⇧", super: "⌘", cmd: "⌘" };
-const keysOf = (combo: string) =>
-  combo
-    .split("+")
-    .filter(Boolean)
-    .map((k) => KEYS[k] ?? k.replace(/^Key|^Digit/, ""));
 
 /** One thing found on the computer, as a tile. */
 function Found({ ok, name, detail }: { ok: boolean; name: string; detail: string }) {

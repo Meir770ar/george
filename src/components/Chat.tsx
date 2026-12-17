@@ -267,6 +267,7 @@ function ScreenSwitch() {
       role="switch"
       aria-checked={on}
       aria-label="Work on the screen"
+      data-tour="screen"
       disabled={blind}
       title={blind ? "The model you picked can't see pictures. Pick another to work on the screen." : on ? `George can see and use your screen. Pictures of it go to ${company} while it works. Click to turn off.` : `Let George see and use your screen. Pictures of it will go to ${company} while it works.`}
       onClick={() => useStore.getState().setSetting("desktop", !on)}
@@ -312,7 +313,7 @@ function ModelControls() {
   }, [model, harness]); // eslint-disable-line react-hooks/exhaustive-deps
 
   return (
-    <div className="chips">
+    <div className="chips" data-tour="model">
       <Dropdown
         title="Model"
         label={picked?.name ?? (model || `${HARNESS_NAMES[harness]} · Default`)}
@@ -711,7 +712,7 @@ function Composer({ conversationId, hero }: { conversationId: string | null; her
   return (
     <div className={"composer-wrap" + (hero ? " hero" : "")}>
       <RecordingStrip />
-      <div className={"composer" + (mic !== "idle" ? " listening" : "")}>
+      <div className={"composer" + (mic !== "idle" ? " listening" : "")} data-tour="ask">
         {mic === "idle" ? (
           <textarea
             ref={area}
@@ -750,6 +751,7 @@ function Composer({ conversationId, hero }: { conversationId: string | null; her
               <button
                 className={"round ghost" + (mic === "recording" ? " rec" : "")}
                 title={mic === "recording" ? "Done" : "Dictate"}
+                data-tour="talk"
                 disabled={mic === "transcribing"}
                 onClick={() => void dictate()}
               >

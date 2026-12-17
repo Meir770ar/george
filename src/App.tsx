@@ -7,6 +7,7 @@ import { Onboarding } from "./components/Onboarding";
 import { Sidebar } from "./components/Sidebar";
 import { Chat } from "./components/Chat";
 import { Settings } from "./components/Settings";
+import { Tour } from "./components/Tour";
 import { refreshMachine } from "./components/SetupPanels";
 import { sendMessage } from "./lib/chat";
 import { canListen, cancelListening, finishListening, startListening, stopSpeaking, useVoice, warmUpWhisper } from "./lib/voice";
@@ -397,6 +398,7 @@ export function App() {
       <Sidebar />
       <Chat />
       <Settings />
+      <Tour />
     </div>
   );
 }

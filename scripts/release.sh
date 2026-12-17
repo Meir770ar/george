@@ -21,6 +21,11 @@ out=$(mktemp -d)
 cp installers/George-$version-Mac.dmg installers/George-$version-Mac.tar.gz installers/signer.txt $out/
 cp installers/George_${version}_x64-setup.exe $out/George-$version-Windows.exe
 cp installers/George_${version}_arm64-setup.exe $out/George-$version-Windows-ARM.exe
+# The same again under names that never change, so the website's links
+# (releases/latest/download/George-Mac.dmg) always fetch the newest.
+cp $out/George-$version-Mac.dmg $out/George-Mac.dmg
+cp $out/George-$version-Windows.exe $out/George-Windows.exe
+cp $out/George-$version-Windows-ARM.exe $out/George-Windows-ARM.exe
 cp android/dist/george.apk $out/George-Android-$phone.apk
 # Nobody's home folder in what's handed out.
 for file in src-tauri/target/handout/universal-apple-darwin/release/george src-tauri/target/*-pc-windows-msvc/release/george.exe; do

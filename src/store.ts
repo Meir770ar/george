@@ -8,8 +8,9 @@ const CHATS_KEY = "george.conversations";
 const DEFAULT_SETTINGS: Settings = {
   onboarded: false,
   harness: "claude",
-  models: {},
-  efforts: {},
+  // What works well for most: quick on Claude, and Terra thinking a little more.
+  models: { claude: "claude-sonnet-5-5", codex: "gpt-6.1-terra" },
+  efforts: { claude: "low", codex: "medium" },
   fullAccess: false,
   stt: "off",
   sttModel: "turbo",
@@ -147,7 +148,14 @@ export async function loadChats(): Promise<void> {
 function loadSettings(): Settings {
   // "milo" is what it was called before it was let out.
   const saved = load<Partial<Settings>>(SETTINGS_KEY, load("milo.settings", {}));
-  const settings = { ...DEFAULT_SETTINGS, ...saved, padButtons: { ...DEFAULT_SETTINGS.padButtons, ...saved.padButtons } };
+  const settings = {
+    ...DEFAULT_SETTINGS,
+    ...saved,
+    // A model or effort chosen, even "Default", stays; one never chosen gets the default.
+    models: { ...DEFAULT_SETTINGS.models, ...saved.models },
+    efforts: { ...DEFAULT_SETTINGS.efforts, ...saved.efforts },
+    padButtons: { ...DEFAULT_SETTINGS.padButtons, ...saved.padButtons },
+  };
   // Only someone who had George before it: on a new Mac that model may not be available.
   if (!settings.movedToTerra && saved.onboarded) {
     settings.models = { ...settings.models, codex: "gpt-6.1-terra" };

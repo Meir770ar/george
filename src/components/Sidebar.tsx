@@ -115,7 +115,7 @@ export function Sidebar() {
         {!sorted.length && <div className="side-empty">{q ? "No chats match." : "Your chats will show up here."}</div>}
       </div>
       <UpdateButton />
-      <button className="side-item foot" onClick={() => useStore.setState({ settingsOpen: true })}>
+      <button className="side-item foot" data-tour="settings" onClick={() => useStore.setState({ settingsOpen: true })}>
         <IconSettings size={17} /> Settings
       </button>
     </aside>
