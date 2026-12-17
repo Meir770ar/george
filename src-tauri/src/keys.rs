@@ -133,10 +133,20 @@ pub fn key_set(app: AppHandle, harness: String, key: String) -> Result<Kept, Str
     Ok(status(&harness))
 }
 
-/// Ask the company whether the key that's kept is good. Costs nothing: it lists models.
+/// What the company said of a key. `rejected` only when it said no: not reaching it says
+/// nothing about the key.
+#[derive(Serialize)]
+pub struct Checked {
+    ok: bool,
+    rejected: bool,
+    text: String,
+}
+
+/// Ask the company whether a key is good: the one given, before it's kept, or else the one
+/// that's kept. Costs nothing: it lists models.
 #[tauri::command]
-pub async fn key_check(harness: String) -> Result<(), String> {
-    let key = kept(&harness).ok_or("There's no key to check.")?;
+pub async fn key_check(harness: String, key: Option<String>) -> Result<Checked, String> {
+    let key = key.map(|k| k.trim().to_string()).filter(|k| !k.is_empty()).or_else(|| kept(&harness)).ok_or("There's no key to check.")?;
     let client = reqwest::Client::new();
     let (who, asked) = match harness.as_str() {
         "claude" => ("Anthropic", client.get("https://api.anthropic.com/v1/models?limit=1").header("x-api-key", key).header("anthropic-version", "2023-06-01")),
@@ -145,13 +155,16 @@ pub async fn key_check(harness: String) -> Result<(), String> {
         "gemini" => ("Google", client.get("https://generativelanguage.googleapis.com/v1beta/models?pageSize=1").header("x-goog-api-key", key)),
         _ => return Err("George can't check a key for that agent.".into()),
     };
-    let answer = asked.timeout(Duration::from_secs(15)).send().await.map_err(|_| format!("Couldn't reach {who}. Check the internet connection."))?;
+    let said = |ok, rejected, text: String| Ok(Checked { ok, rejected, text });
+    let Ok(answer) = asked.timeout(Duration::from_secs(15)).send().await else {
+        return said(false, false, format!("Couldn't reach {who} to check the key. Check the internet connection."));
+    };
     match answer.status().as_u16() {
-        200 => Ok(()),
+        200 => said(true, false, format!("{who} accepts this key.")),
         // Google answers a key it doesn't know with 400.
-        400 | 401 => Err(format!("{who} doesn't know this key. Check that all of it was copied.")),
-        403 => Err(format!("{who} knows this key, but it isn't allowed to do this.")),
-        other => Err(format!("{who} answered with an error ({other}). Try again in a moment.")),
+        400 | 401 => said(false, true, format!("{who} doesn't know this key. Check that all of it was copied.")),
+        403 => said(false, true, format!("{who} knows this key, but it isn't allowed to do this.")),
+        other => said(false, false, format!("{who} answered with an error ({other}). Try again in a moment.")),
     }
 }
 

@@ -135,6 +135,7 @@ function Installer({ tool, label, onDone }: { tool: "whisper" | "agent-desktop";
 /* ── Which agent answers ─────────────────────────────────────────────── */
 
 type KeptKey = { set: boolean; ending: string };
+type Checked = { ok: boolean; rejected: boolean; text: string };
 
 /** Whose key each agent takes. OpenCode takes all of them. */
 const KEY_COMPANY: Record<string, string> = { claude: "Anthropic", codex: "OpenAI", grok: "xAI", gemini: "Google" };
@@ -148,11 +149,11 @@ function ApiKey({ harness, company, bare }: { harness: HarnessId; company: strin
   const [said, setSaid] = useState<{ ok: boolean; text: string } | null>(null);
   useEffect(() => void invoke<KeptKey>("key_status", { harness }).then(setKept, () => setKept(null)), [harness]);
 
-  const check = () =>
-    invoke("key_check", { harness }).then(
-      () => setSaid({ ok: true, text: `${company} accepts this key.` }),
-      (e) => setSaid({ ok: false, text: String(e) }),
-    );
+  const check = (key?: string) =>
+    invoke<Checked>("key_check", { harness, key }).then((c) => {
+      setSaid({ ok: c.ok, text: c.text });
+      return c;
+    });
   const run = (work: () => Promise<unknown>) => {
     setBusy(true);
     setSaid(null);
@@ -162,11 +163,13 @@ function ApiKey({ harness, company, bare }: { harness: HarnessId; company: strin
   };
   const save = () =>
     run(async () => {
+      // Checked before it's kept: one the company turns down isn't kept at all.
+      const checked = await check(typed);
+      if (checked.rejected) return;
       setKept(await invoke<KeptKey>("key_set", { harness, key: typed }));
       setTyped("");
       // Which models there are, and who counts as signed in, may have changed with it.
       void refreshMachine();
-      await check();
     });
   const remove = () =>
     run(async () => {
@@ -182,7 +185,7 @@ function ApiKey({ harness, company, bare }: { harness: HarnessId; company: strin
           <span className="hint">
             {bare ? `${company}: your API key ending in ${kept.ending}.` : `Using your ${company} API key ending in ${kept.ending}, instead of its sign-in.`}
           </span>
-          <button className="btn small" disabled={busy} onClick={() => run(check)}>
+          <button className="btn small" disabled={busy} onClick={() => run(() => check())}>
             Check
           </button>
           <button className="btn small" disabled={busy} onClick={remove}>
@@ -192,6 +195,7 @@ function ApiKey({ harness, company, bare }: { harness: HarnessId; company: strin
       ) : (
         <>
           {!bare && <div className="hint">Or use an API key from {company}. What George does is then billed to that key.</div>}
+          {harness === "grok" && <div className="hint">Grok uses the key only while it isn't signed in: its own sign-in comes first.</div>}
           <form
             className="api-key-line"
             onSubmit={(e) => {
