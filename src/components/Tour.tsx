@@ -20,6 +20,7 @@ interface Stop {
 
 const STOPS: Stop[] = [
   { at: ["ask"], title: "Ask for anything", text: () => "Write what you want done, in any language, and press Return. George does it, or answers." },
+  { at: ["buddy"], title: "George by your pointer", text: () => "A small George follows your pointer in every app and shows when he's listening, working or answering. Don't want it? This button hides it." },
   {
     at: ["talk", "ask"],
     title: "Hold a key and talk",
@@ -43,14 +44,13 @@ const STOPS: Stop[] = [
   },
   { at: ["screen"], title: "Your screen", text: () => "On, George sees your screen and clicks, types, draws and builds pages over it for you. Off, he only talks. Move the mouse while he works and he stops, so you can take over." },
   { at: ["model"], title: "Who does the thinking", text: () => "The model, and how hard it thinks. Lighter is quicker for simple things; deeper is for hard ones." },
-  { at: ["buddy"], title: "George by your pointer", text: () => "A small George follows your pointer in every app and shows when he's listening, working or answering. Don't want it? This button hides it." },
   { at: ["record"], title: "Show him how", text: () => "Record yourself doing something once, talking as you go. George learns it and can do it for you next time." },
   { at: ["settings"], title: "Settings", text: () => "Voices, the talk key, “Hey George”, your phone and the rest are here." },
 ];
 
 const PAD = 8;
 /** Raised when the tour gains stops, so it's shown again to those who saw less. */
-const TOUR = 2;
+const TOUR = 3;
 
 /** Five stops around the main screen, the first time it's seen: each lights up a part
  *  of it and says what it's for. */
