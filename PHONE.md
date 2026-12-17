@@ -129,6 +129,10 @@ model on the Mac itself, never in the cloud.
 - `{"t":"confirm","id":"c1","what":"...","strict":false,"ms":6000}` ask the user on
   screen, above whatever app is open. When `ms` runs out: not strict means yes, strict
   means no. The phone answers either way.
+- `{"t":"newest","name":"0.5.0","code":6,"url":"https://github.com/..."}` the newest version of
+  the Android app, from a file signed with the key George's releases are made with. If `code` is
+  higher than the app's own, it tells its user, and opens `url` (only https, on github.com) in the
+  browser when they press it. Android itself checks that the new one is signed by the same maker.
 - `{"t":"unpaired"}` the phone forgets the key.
 
 ## Commands (Mac to phone)

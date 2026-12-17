@@ -168,6 +168,19 @@ export function App() {
     void invoke("set_talk_shortcut", { keys: onboarded ? talkKey : "" }).catch(() => {});
   }, [onboarded, talkKey]);
 
+  // Newer versions are looked for a little after opening, and a few times a day.
+  const updates = useStore((s) => s.settings.updates && s.settings.onboarded);
+  useEffect(() => {
+    if (!updates || import.meta.env.DEV) return;
+    const look = () => void invoke("update_check").catch(() => {});
+    const first = setTimeout(look, 20_000);
+    const again = setInterval(look, 6 * 60 * 60 * 1000);
+    return () => {
+      clearTimeout(first);
+      clearInterval(again);
+    };
+  }, [updates]);
+
   // A natural voice takes seconds to load: ready before there's something to say.
   const natural = useStore((s) => s.settings.voice.startsWith("blue:") && s.settings.autoSpeak && !s.settings.muted);
   useEffect(() => {

@@ -212,4 +212,10 @@
     <string name="step_one">Did one thing for it</string>
     <string name="step_many">Did %1$d things for it</string>
     <string name="yesterday">Yesterday</string>
+    <string name="update_title">George %1$s is out</string>
+    <string name="update_have">This phone has %1$s</string>
+    <string name="update_go">Update</string>
+    <string name="update_text">Press to get it from George’s page on GitHub. Android asks before it installs.</string>
+    <string name="update_channel">New versions</string>
+    <string name="update_no_browser">There’s no browser on this phone to open it with</string>
 </resources>

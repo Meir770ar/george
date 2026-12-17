@@ -121,6 +121,8 @@ export interface Settings {
   sttModel: string;
   /** Listening all the time, for "Hey George", rather than while a key is held. */
   handsFree: boolean;
+  /** Looking for newer versions on GitHub. */
+  updates: boolean;
   /** A language code like "he", or "auto". */
   language: string;
   geminiKey: string;

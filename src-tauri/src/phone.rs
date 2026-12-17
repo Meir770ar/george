@@ -151,6 +151,20 @@ pub fn link(device: &str) -> Option<Arc<Link>> {
     LINKS.lock().ok()?.iter().find(|l| l.device == device).cloned()
 }
 
+/// Let a phone know which version of its app is the newest. It says so to its user if that
+/// isn't the one it has.
+fn tell_of(link: &Link) {
+    if let Some(phone) = crate::release::for_phones() {
+        link.send(json!({ "t": "newest", "name": phone.name, "code": phone.code, "url": phone.url }));
+    }
+}
+
+pub fn tell_of_newer() {
+    if let Ok(links) = LINKS.lock() {
+        links.iter().for_each(|l| tell_of(l));
+    }
+}
+
 /// Put a question the bar is asking to the phone as well, when the request came from
 /// there: the user may be nowhere near the Mac. Says whether it did.
 pub fn relay_confirm(id: u64, what: &str, strict: bool, ms: u64) -> bool {
@@ -531,6 +545,7 @@ async fn attend(app: AppHandle, socket: Socket, seals: Seals, phone: Paired) {
     }
     let _ = app.emit("phone:state", ());
     crate::note("phone: connected");
+    tell_of(&link);
     let (mut to, mut from) = socket.split();
     let Seals { mut ours, mut theirs } = seals;
     let mut heard_at = tokio::time::Instant::now();

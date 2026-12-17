@@ -22,7 +22,7 @@ sleep 0.5
 new="$app/.Contents.new"; old="$app/.Contents.old"
 rm -rf "$new" "$old"
 if ditto "$staged/Contents" "$new" && mv "$app/Contents" "$old"; then
-  if mv "$new" "$app/Contents"; then rm -rf "$old" "$staged"; echo "updated"; else mv "$old" "$app/Contents"; echo "put back the old one"; fi
+  if mv "$new" "$app/Contents"; then rm -rf "$old" "$staged" "$(dirname "$staged")/update.json"; echo "updated"; else mv "$old" "$app/Contents"; echo "put back the old one"; fi
 else
   echo "could not copy the new version in"
 fi
@@ -45,8 +45,7 @@ fn running_app() -> Result<PathBuf, String> {
 }
 
 /// A new version is waiting. Dev builds reload themselves, and never ask.
-#[tauri::command]
-pub fn update_ready() -> bool {
+pub fn is_waiting() -> bool {
     !cfg!(debug_assertions) && staged_app().join("Contents/Info.plist").exists()
 }
 
@@ -70,6 +69,31 @@ fn same_maker(staged: &std::path::Path, installed: &std::path::Path) -> Result<(
     Err("The waiting update isn't signed by whoever made this George, so it wasn't installed.".into())
 }
 
+/// Whether an app signed like that could take this one's place. One that's signed for this
+/// Mac alone, as a build without a certificate is, takes any release.
+pub fn can_take(signer_of_new: &str) -> bool {
+    running_app().ok().and_then(|app| signer(&app)).is_none_or(|ours| ours == signer_of_new)
+}
+
+/// Out of its archive, and signed as it was said to be.
+pub fn unpack(packed: &std::path::Path, to: &std::path::Path, by: &str) -> Result<(), String> {
+    let folder = packed.with_extension("new");
+    let _ = std::fs::remove_dir_all(&folder);
+    std::fs::create_dir_all(&folder).map_err(|e| e.to_string())?;
+    let app = folder.join("George.app");
+    let out = Command::new("/usr/bin/tar").arg("-xzf").arg(packed).arg("-C").arg(&folder).status().is_ok_and(|s| s.success());
+    let whole = out && Command::new("/usr/bin/codesign").args(["--verify", "--deep", "--strict"]).arg(&app).status().is_ok_and(|s| s.success());
+    let moved = if whole && signer(&app).as_deref() == Some(by) {
+        let _ = std::fs::remove_dir_all(to);
+        std::fs::rename(&app, to).map_err(|e| e.to_string())
+    } else {
+        Err("The new version that came isn't signed as it should be, so it was thrown away.".into())
+    };
+    let _ = std::fs::remove_dir_all(&folder);
+    let _ = std::fs::remove_file(packed);
+    moved
+}
+
 /// Hand over to the swap script and quit; it brings the new version up.
 #[tauri::command]
 pub fn update_restart(app: AppHandle) -> Result<(), String> {
@@ -91,4 +115,36 @@ pub fn update_restart(app: AppHandle) -> Result<(), String> {
     swap.spawn().map_err(|e| e.to_string())?;
     app.exit(0);
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Fetches a release and puts it in place of an app, as a restart would, without opening
+    /// it. `TRY_HOME` is an empty folder and `TRY_APP` the older app:
+    /// `GEORGE_UPDATE_URL=… TRY_HOME=… TRY_APP=… cargo test -- --ignored --nocapture an_app_is_replaced`
+    #[test]
+    #[ignore]
+    fn an_app_is_replaced_by_a_release() {
+        let (home, app) = (std::env::var("TRY_HOME").unwrap(), PathBuf::from(std::env::var("TRY_APP").unwrap()));
+        std::env::set_var("HOME", &home);
+        std::fs::create_dir_all(data_dir()).unwrap();
+        let before = signer(&app).expect("signed with a certificate");
+        let found = tauri::async_runtime::block_on(crate::release::update_check()).unwrap();
+        println!("{}", serde_json::to_string(&found).unwrap());
+        assert!(crate::release::waiting().is_some());
+        same_maker(&staged_app(), &app).unwrap();
+        let bin = PathBuf::from(&home).join("bin");
+        std::fs::create_dir_all(&bin).unwrap();
+        std::fs::write(bin.join("open"), "#!/bin/sh\necho \"would open $1\"\n").unwrap();
+        crate::sys::set_mode(&bin.join("open"), 0o755).unwrap();
+        let path = format!("{}:/usr/bin:/bin", bin.display());
+        assert!(Command::new("/bin/sh").args(["-c", SWAP_SCRIPT, "swap", "999999"]).arg(staged_app()).arg(&app).env("PATH", path).status().unwrap().success());
+        println!("{}", std::fs::read_to_string(data_dir().join("update.log")).unwrap());
+        // The same signature: what the user allowed it stays allowed.
+        assert_eq!(signer(&app).unwrap(), before);
+        assert!(!staged_app().exists() && crate::release::waiting().is_none());
+        assert!(Command::new("/usr/bin/codesign").args(["--verify", "--deep", "--strict"]).arg(&app).status().unwrap().success());
+    }
 }

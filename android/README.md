@@ -59,6 +59,10 @@ sentences on the phone and written down on the computer, with a model of its own
 George is forgotten. He goes back to waiting after 20 quiet seconds. Other apps that need the
 microphone, and calls, get it. With it on, the bar can be hidden at rest, in the settings.
 
+**New versions**: the computer tells of them. The app says so once in a notification, and in a line on
+its main screen and in the settings. Update opens George's page on GitHub in the browser; the app
+downloads and installs nothing itself.
+
 **Chats** are kept on the computer. The app's main screen is the open one, and the others are in the
 panel at the side. What's said over other apps goes to the one that's open, or was used last.
 Nothing of them is written to this phone's storage.
@@ -76,6 +80,7 @@ All of it is in `core/`, has no Android in it, and is tested:
   names in Hebrew and English. `Look`: finding and naming what's under a point.
 - `Guests`: requests begun at the computer, which wait for a yes pressed here.
 - `Talk`, `Cutter`: talking with nothing held. A spoken yes agrees to nothing strict.
+- `Updates`: which newer version to tell of, and that its address is George's own page.
 - `Chats`: what the computer told of them, and which one a request belongs to.
 - `Private`: banks, wallets, password managers; password fields. New ones go in the list there.
 - `Commands`: puts these together for every command.

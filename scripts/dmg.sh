@@ -1,12 +1,11 @@
 #!/bin/zsh -l
-# Builds George as a disk image to hand out: installers/George-<version>-arm64.dmg.
+# Builds George for the Mac to hand out: installers/George-<version>-Mac.dmg to install
+# from, and George-<version>-Mac.tar.gz for those who have it to update from.
 #
-# Signed and checked by Apple, it opens with a double click on any Mac. That takes a
-# membership in the Apple Developer Program, and:
-#   GEORGE_DEVELOPER_ID   the "Developer ID Application: …" certificate, by name
-#   GEORGE_NOTARY         a profile kept by `xcrun notarytool store-credentials`
-# Without them it's still a working image, but macOS blocks it until the user allows it in
-# System Settings, Privacy & Security.
+# It's signed with a certificate of its own, kept in ~/.george-release, that costs nothing.
+# macOS doesn't know it, so the first time the user has to allow George in System Settings,
+# Privacy & Security. But it's the same one every time, so what they allowed him stays
+# allowed after an update. Without the certificate the build is for trying out only.
 set -e
 cd "$(dirname "$0")/.."
 # What's handed out says nothing of where it was built, your user name included.
@@ -15,25 +14,29 @@ export RUSTFLAGS="--remap-path-prefix=$HOME=~"
 export CARGO_TARGET_DIR="$PWD/src-tauri/target/handout"
 version=$(node -p "require('./src-tauri/tauri.conf.json').version")
 built=$CARGO_TARGET_DIR/release/bundle/macos/George.app
-image="installers/George-$version-arm64.dmg"
+image="installers/George-$version-Mac.dmg"
+keys="$HOME/.george-release"
 [ "$1" = "--no-build" ] || pnpm tauri build --bundles app
 work=$(mktemp -d)
 ditto "$built" "$work/George.app"
-ln -s /Applications "$work/Applications"
-if [ -n "$GEORGE_DEVELOPER_ID" ]; then
-  codesign --force --deep --options runtime --timestamp -s "$GEORGE_DEVELOPER_ID" -i app.george.desktop --entitlements src-tauri/entitlements.plist "$work/George.app"
+sign=(codesign --force --deep -i app.george.desktop --entitlements src-tauri/entitlements.plist)
+if [ -f "$keys/george.keychain-db" ]; then
+  keychain="$keys/george.keychain-db"
+  security unlock-keychain -p "$(cat "$keys/password")" "$keychain"
+  who=$(security find-identity -p codesigning "$keychain" | grep -oE '[0-9A-F]{40}' | head -1)
+  # codesign finds a certificate only in the keychains being searched: this one is, for now.
+  searched=(${(f)"$(security list-keychains -d user | sed -E 's/^ *"(.*)"$/\1/')"})
+  trap 'security list-keychains -d user -s $searched' EXIT
+  security list-keychains -d user -s $searched "$keychain"
+  $sign -s "$who" "$work/George.app"
 else
-  codesign --force --deep -s - -i app.george.desktop --entitlements src-tauri/entitlements.plist "$work/George.app"
+  $sign -s - "$work/George.app"
+  echo "No certificate in $keys: permissions won't outlast an update of this one."
 fi
 codesign --verify --deep --strict "$work/George.app"
 mkdir -p installers
+codesign -d -r- "$work/George.app" 2>/dev/null | sed -n 's/^designated => //p' > installers/signer.txt
+tar -czf "installers/George-$version-Mac.tar.gz" -C "$work" George.app
+ln -s /Applications "$work/Applications"
 hdiutil create -quiet -ov -volname "George $version" -srcfolder "$work" -format UDZO "$image"
-if [ -n "$GEORGE_DEVELOPER_ID" ]; then
-  codesign --timestamp -s "$GEORGE_DEVELOPER_ID" "$image"
-  xcrun notarytool submit "$image" --keychain-profile "${GEORGE_NOTARY:?set it to a notarytool profile}" --wait
-  xcrun stapler staple "$image"
-  spctl --assess --type open --context context:primary-signature -v "$image"
-else
-  echo "Not signed by a known developer: macOS will block it until the user allows it."
-fi
 echo "Ready: $image"

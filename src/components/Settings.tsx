@@ -235,6 +235,50 @@ function Shortcuts() {
   );
 }
 
+/** Which version this is, and whether newer ones are looked for. */
+function Updates() {
+  const on = useStore((s) => s.settings.updates);
+  const setSetting = useStore((s) => s.setSetting);
+  const [version, setVersion] = useState("");
+  const [said, setSaid] = useState("");
+  const [looking, setLooking] = useState(false);
+  useEffect(() => void invoke<string>("version").then(setVersion).catch(() => {}), []);
+  const look = async () => {
+    setLooking(true);
+    setSaid("");
+    try {
+      const found = await invoke<{ version: string; ready: boolean; cannot: string }>("update_check");
+      setSaid(found.ready ? `George ${found.version} is ready. Press Restart to update, in the sidebar.` : found.cannot ? `George ${found.version} is out, but ${found.cannot}.` : "This is the newest version.");
+    } catch (e) {
+      setSaid(String(e));
+    }
+    setLooking(false);
+  };
+  return (
+    <section className="section">
+      <h3>Updates</h3>
+      <div className="row">
+        <div className="toggle-text">
+          <div className="toggle-label">Get new versions</div>
+          <div className="toggle-note">George looks on GitHub a few times a day, fetches a new version quietly, and waits for you to restart. Nothing about you is sent.</div>
+        </div>
+        <button className={"switch" + (on ? " on" : "")} role="switch" aria-checked={on} aria-label="Get new versions" onClick={() => setSetting("updates", !on)}>
+          <span />
+        </button>
+      </div>
+      <div className="row">
+        <div className="toggle-text">
+          <div className="toggle-label">George {version}</div>
+          {said && <div className="toggle-note" role="status">{said}</div>}
+        </div>
+        <button className="btn small" disabled={looking} onClick={() => void look()}>
+          {looking ? "Looking…" : "Look now"}
+        </button>
+      </div>
+    </section>
+  );
+}
+
 function General() {
   const setSetting = useStore((s) => s.setSetting);
   const buddy = useStore((s) => s.settings.buddy);
@@ -298,6 +342,7 @@ function General() {
           </button>
         </div>
       </section>
+      <Updates />
       <section className="section">
         <h3>Setup</h3>
         <div className="row">

@@ -17,7 +17,7 @@ else
   echo "GEORGE_SIGN isn't set: macOS will ask for George's permissions again after this update."
 fi
 mkdir -p "$update"
-rm -rf "$update/.incoming.app" "$update/George.app"
+rm -rf "$update/.incoming.app" "$update/George.app" "$update/update.json"
 ditto "$built" "$update/.incoming.app"
 mv "$update/.incoming.app" "$update/George.app"
 echo "Ready: George will offer the restart."

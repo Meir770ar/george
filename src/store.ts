@@ -14,6 +14,7 @@ const DEFAULT_SETTINGS: Settings = {
   stt: "off",
   sttModel: "turbo",
   handsFree: false,
+  updates: true,
   language: "auto",
   geminiKey: "",
   voice: "",

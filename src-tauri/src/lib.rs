@@ -16,6 +16,7 @@ mod local;
 mod phone;
 mod pointer;
 mod recorder;
+mod release;
 mod stt;
 mod sys;
 mod tts;
@@ -259,6 +260,8 @@ pub fn run() {
             blue::blue_remove,
             blue::blue_warm,
             update::update_ready,
+            release::update_check,
+            release::version,
             update::update_restart,
             set_talk_shortcut,
             detect::detect_machine,
@@ -290,6 +293,7 @@ pub fn run() {
             whisper::whisper_stop,
         ])
         .setup(|app| {
+            release::tidy();
             local::learn_layout();
             #[cfg(windows)]
             put_in_tray(app)?;

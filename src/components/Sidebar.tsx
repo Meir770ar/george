@@ -19,10 +19,10 @@ function group(updatedAt: number): string {
 
 /** Offers the new version once one is waiting. Chats are on disk, so they come back. */
 function UpdateButton() {
-  const [ready, setReady] = useState(false);
+  const [ready, setReady] = useState<{ version: string; notes: string } | null>(null);
   const busy = useStore((s) => Object.keys(s.running).length > 0);
   useEffect(() => {
-    const check = () => void invoke<boolean>("update_ready").then(setReady).catch(() => {});
+    const check = () => void invoke<typeof ready>("update_ready").then(setReady).catch(() => {});
     check();
     const timer = setInterval(check, 5000);
     return () => clearInterval(timer);
@@ -32,7 +32,7 @@ function UpdateButton() {
     <button
       className="update-btn"
       disabled={busy}
-      title={busy ? "Waiting for the answer in progress to finish" : "A new version is ready"}
+      title={busy ? "Waiting for the answer in progress to finish" : ready.version ? `George ${ready.version} is ready. Your chats stay.\n\n${ready.notes}`.trim() : "A new version is ready"}
       onClick={() => void invoke("update_restart")}
     >
       <span className="update-dot" /> Restart to update

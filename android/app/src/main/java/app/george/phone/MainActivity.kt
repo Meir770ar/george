@@ -47,6 +47,7 @@ class MainActivity : Activity(), GeorgeApp.Watcher {
     private lateinit var scroll: ScrollView
     private lateinit var asking: FrameLayout
     private lateinit var missing: FrameLayout
+    private lateinit var newer: FrameLayout
     private lateinit var live: LinearLayout
     private lateinit var ask: EditText
     private lateinit var heading: TextView
@@ -75,10 +76,12 @@ class MainActivity : Activity(), GeorgeApp.Watcher {
         }
         asking = FrameLayout(this).apply { visibility = View.GONE }
         missing = FrameLayout(this)
+        newer = FrameLayout(this)
         val all = ui.column(
             top().apply { layoutParams = ui.wide() },
             scroll.apply { layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f) },
             asking.apply { layoutParams = ui.wide() },
+            newer.apply { layoutParams = ui.wide() },
             missing.apply { layoutParams = ui.wide() },
             live().apply { layoutParams = ui.wide() },
             composer().apply { layoutParams = ui.wide() },
@@ -216,6 +219,7 @@ class MainActivity : Activity(), GeorgeApp.Watcher {
         heading.text = chats.title.ifEmpty { getString(if (chats.lines.isEmpty() && chats.open == null) R.string.app_name else R.string.new_chat) }
         state.visibility = if (connection is Connection.Ready) View.GONE else View.VISIBLE
         state.text = getString(if (connection is Connection.Waiting) R.string.no_mac else R.string.connecting)
+        drawNewer()
         drawMissing()
         drawPage(connection)
         drawSide(connection)
@@ -448,6 +452,15 @@ class MainActivity : Activity(), GeorgeApp.Watcher {
             now - at < 6 * DateUtils.DAY_IN_MILLIS -> DateFormat.format(DateFormat.getBestDateTimePattern(locale, "EEEE"), date).toString()
             else -> DateFormat.format(DateFormat.getBestDateTimePattern(locale, if (now - at < 300 * DateUtils.DAY_IN_MILLIS) "d MMM" else "d MMM yyyy"), date).toString()
         }
+    }
+
+    private fun drawNewer() {
+        val release = george.updates.release
+        if (newer.tag == release) return
+        newer.tag = release
+        newer.removeAllViews()
+        if (release == null) return
+        newer.addView(Update.line(ui, release), FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.WRAP_CONTENT).apply { setMargins(ui.dp(12), ui.dp(4), ui.dp(12), ui.dp(6)) })
     }
 
     /** One quiet line about what he still needs, which leads to it. */

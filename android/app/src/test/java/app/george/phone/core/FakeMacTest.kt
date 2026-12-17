@@ -102,6 +102,10 @@ class FakeMacTest {
             chats += message
         }
 
+        override fun newest(message: JSONObject) {
+            seen += "newest ${message.getInt("code")}"
+        }
+
         override fun quiet() {
             seen += "quiet"
         }
@@ -329,6 +333,13 @@ class FakeMacTest {
         assertEquals("chats", come())
         assertEquals("chat", come())
         assertEquals(listOf("what's the time", "Noon"), told.lines.map { it.text })
+    }
+
+    @Test
+    fun `the newest version comes through`() {
+        paired()
+        type.println("""{"t":"newest","name":"0.6.0","code":7,"url":"https://github.com/yoni2528/george/releases/latest"}""")
+        shows("newest 7")
     }
 
     @Test

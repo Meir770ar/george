@@ -96,8 +96,14 @@ For work on the screen, Claude Sonnet and GPT-6.1 Terra have done well. Small mo
 
 ## Install
 
-There's no download yet: macOS blocks apps that Apple hasn't signed and checked. Building it
-takes one of the agents above and:
+**[Download the newest version](https://github.com/yoni2528/george/releases/latest)** for the Mac, Windows or
+Android. The first time, your computer will stop you, since neither Apple nor Microsoft knows who
+made it: the release says what to press. After that George finds new versions on GitHub by himself,
+and shows **Restart to update**. You can turn that off in Settings, General.
+
+### Building it yourself
+
+It takes one of the agents above and:
 
 - macOS 13.3 or later (Apple silicon is what it's been tested on)
 - Xcode's command line tools: `xcode-select --install`
@@ -134,7 +140,7 @@ and George shows "Restart to update".
 
 Windows 11, on an ordinary PC or an ARM one. `scripts/windows-build.sh` builds both
 installers on a Mac and leaves them in `installers/`. They aren't signed, so Windows warns
-before running one. Updating is done by running a newer installer. The Windows code is in
+before running one. The Windows code is in
 `win.rs` and `guard_win.rs`, and the macOS code that differs in the `*_mac.rs` files.
 `scripts/windows-test.sh` and `scripts/windows-desktop.sh` run tests in a virtual machine.
 
@@ -239,8 +245,10 @@ The parts, under `src-tauri/src` unless said otherwise:
 - `phone.rs` is the Mac's side of the Android app; `PHONE.md` is how the two talk.
 - `node scripts/timings.mjs` sums up where the time goes.
 - `android` is the phone app, in Kotlin.
-- `scripts/dmg.sh` makes a disk image named after the version in `tauri.conf.json`, signed and checked
-  by Apple if you have a Developer ID.
+- `release.rs` finds and fetches new versions, and `update.rs` puts them in place.
+  `scripts/release.sh` makes a release. An update is believed only if it's signed with a key that
+  isn't in this repository; building George for others means making your own (see `release.mjs`
+  and `dmg.sh`) and putting its public half in `release.rs`.
 
 ## Licence
 

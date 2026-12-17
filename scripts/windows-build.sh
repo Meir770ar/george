@@ -11,8 +11,8 @@ export RUSTFLAGS="--remap-path-prefix=$HOME=~"
 ln -sfn "${CARGO_HOME:-$HOME/.cargo}" /tmp/george-cargo
 export CARGO_HOME=/tmp/george-cargo
 mkdir -p installers
-for target in x86_64 aarch64; do
+for target in ${=GEORGE_TARGETS:-x86_64 aarch64}; do
   pnpm tauri build --runner cargo-xwin --target $target-pc-windows-msvc --bundles nsis
-  cp src-tauri/target/$target-pc-windows-msvc/release/bundle/nsis/*-setup.exe installers/
+  cp src-tauri/target/$target-pc-windows-msvc/release/bundle/nsis/*_$(node -p "require('./src-tauri/tauri.conf.json').version")_*-setup.exe installers/
 done
 ls -l installers

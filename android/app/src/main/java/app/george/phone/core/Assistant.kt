@@ -18,6 +18,8 @@ interface Face {
     fun answer(request: String, text: String, wav: ByteArray?)
     /** `chats`, `chat` or `in`: for [Chats]. */
     fun chats(message: JSONObject)
+    /** For [Updates]. */
+    fun newest(message: JSONObject)
     /** Stop talking and take down whatever is up. */
     fun quiet()
 }
@@ -191,6 +193,7 @@ class Assistant(
             "done" -> done(message.optString("id"))
             "made" -> made(message)
             "chats", "chat", "in" -> face.chats(message)
+            "newest" -> face.newest(message)
             "answer" -> if (!hushed) {
                 val id = message.optString("id")
                 // What was asked for at the Mac is answered there.

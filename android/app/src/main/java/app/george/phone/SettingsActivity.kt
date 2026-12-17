@@ -93,10 +93,11 @@ class SettingsActivity : Activity(), GeorgeApp.Watcher {
         val connection = george.connection
         if (connection == Connection.Unpaired && !george.paired()) return finish()
         val missing = Need.missing(this)
-        val look = "$connection|$missing|${george.showRest}|${george.always}|${george.handsFree}|${george.cannotListen}"
+        val look = "$connection|$missing|${george.showRest}|${george.always}|${george.handsFree}|${george.cannotListen}|${george.updates.release}"
         if (look == drawn) return
         drawn = look
         page.removeAllViews()
+        george.updates.release?.let { page.addView(Update.line(ui, it), ui.wide(8)) }
         val ready = connection as? Connection.Ready
         page.addView(
             group(

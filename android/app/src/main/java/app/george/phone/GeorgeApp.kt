@@ -23,6 +23,7 @@ import app.george.phone.core.Question
 import app.george.phone.core.Say
 import app.george.phone.core.Target
 import app.george.phone.core.Trouble
+import app.george.phone.core.Updates
 import org.json.JSONObject
 import java.util.concurrent.CopyOnWriteArraySet
 import java.util.concurrent.Executors
@@ -87,6 +88,9 @@ class GeorgeApp : Application() {
         watched = { MainActivity.inFront },
         changed = ::changed,
     )
+
+    /** Main thread only. */
+    val updates by lazy { Updates(BuildConfig.VERSION_CODE, Update.memory(this)) }
 
     /** Getting to know a computer. It goes on while the screen turns, or while it's not looked at. */
     sealed interface Meeting {
@@ -208,6 +212,8 @@ class GeorgeApp : Application() {
         ears = Ears(this)
         assistant.made = ears.talk::made
         watch(ears)
+        // One that was told of and is installed by now leaves nothing behind.
+        if (updates.release == null) Update.note(this, updates)
     }
 
     fun watch(watcher: Watcher) {
@@ -308,6 +314,11 @@ class GeorgeApp : Application() {
         override fun heard(request: String, text: String) = update { chats.heard(request, text) }
 
         override fun chats(message: JSONObject) = update { chats.come(message) }
+
+        override fun newest(message: JSONObject) = update {
+            updates.come(message)
+            Update.note(this@GeorgeApp, updates)
+        }
 
         override fun phase(phase: Phase, text: String) = update {
             this@GeorgeApp.phase = phase

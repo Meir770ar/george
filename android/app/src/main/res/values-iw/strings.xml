@@ -212,4 +212,10 @@
     <string name="step_one">פעולה אחת</string>
     <string name="step_many">%1$d פעולות</string>
     <string name="yesterday">אתמול</string>
+    <string name="update_title">יצא ג\'ורג\' %1$s</string>
+    <string name="update_have">בטלפון הזה מותקן %1$s</string>
+    <string name="update_go">לעדכן</string>
+    <string name="update_text">לחיצה פותחת את הדף של ג\'ורג\' ב-GitHub. Android ישאל לפני ההתקנה.</string>
+    <string name="update_channel">גרסאות חדשות</string>
+    <string name="update_no_browser">אין בטלפון דפדפן לפתוח בו את הדף</string>
 </resources>
