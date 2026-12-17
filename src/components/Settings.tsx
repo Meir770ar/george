@@ -1,16 +1,28 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { COMPUTER, WINDOWS } from "../lib/system";
 import { invoke } from "@tauri-apps/api/core";
 import { DEFAULT_PAD_BUTTONS, useStore } from "../store";
 import { DesktopPanel, HarnessPanel, ListenPanel, SpeakPanel } from "./SetupPanels";
 import { PhonePanel } from "./PhonePanel";
-import { IconX } from "./icons";
+import { George } from "./George";
+import { IconKeyboard, IconMic, IconPhone, IconScreen, IconSettings, IconSpeaker, IconX } from "./icons";
 
 const MAC_KEYS: Record<string, string> = { ctrl: "⌃", alt: "⌥", shift: "⇧", super: "⌘", cmd: "⌘" };
 const PC_KEYS: Record<string, string> = { ctrl: "Ctrl", alt: "Alt", shift: "Shift", super: "Win", cmd: "Win" };
 
 const TABS = ["Assistant", "Listening", "Voice", "Mac control", "Phone", "Shortcuts", "General"] as const;
 type Tab = (typeof TABS)[number];
+
+/** Each page by its name in the list, and a line on what's decided there. */
+const PAGES: Record<Tab, { name: string; lead: string; icon: ReactNode }> = {
+  Assistant: { name: "Assistant", lead: "The agent that does George's thinking, on your own account.", icon: <George size={19} /> },
+  Listening: { name: "Listening", lead: "How you talk to George, and where your voice becomes text.", icon: <IconMic size={18} /> },
+  Voice: { name: "Voice", lead: "How George sounds when he answers.", icon: <IconSpeaker size={18} /> },
+  "Mac control": { name: `${COMPUTER} control`, lead: `Working in the apps on your ${COMPUTER}, and what George is allowed.`, icon: <IconScreen size={18} /> },
+  Phone: { name: "Phone", lead: "George on your Android phone.", icon: <IconPhone size={18} /> },
+  Shortcuts: { name: "Shortcuts", lead: "The talk key, and a game controller if you have one.", icon: <IconKeyboard size={18} /> },
+  General: { name: "General", lead: "Updates, sounds and the rest.", icon: <IconSettings size={18} /> },
+};
 
 /** Records a keyboard shortcut: click, press the keys, done. */
 function KeyRecorder({ value, onChange }: { value: string; onChange: (keys: string) => void }) {
@@ -377,25 +389,33 @@ export function Settings() {
     return () => window.removeEventListener("keydown", onKey);
   }, [open]);
 
+  // Each page begins at its top.
+  const pane = useRef<HTMLDivElement>(null);
+  useEffect(() => void pane.current?.scrollTo(0, 0), [tab]);
+
   if (!open) return null;
+  const page = PAGES[tab];
   return (
     <div className="scrim" onMouseDown={(e) => e.target === e.currentTarget && close()}>
-      <div className="modal" role="dialog" aria-label="Settings">
-        <div className="modal-head">
+      <div className="settings" role="dialog" aria-label="Settings">
+        <nav className="settings-nav" aria-label="Settings pages">
           <h2>Settings</h2>
-          <button className="icon-btn" title="Close" onClick={close}>
+          {TABS.map((t) => (
+            <button key={t} className={t === tab ? "on" : ""} aria-current={t === tab ? "page" : undefined} title={PAGES[t].name} onClick={() => setTab(t)}>
+              {PAGES[t].icon}
+              <span>{PAGES[t].name}</span>
+            </button>
+          ))}
+        </nav>
+        <div className="settings-pane" ref={pane}>
+          <button className="icon-btn settings-close" title="Close" onClick={close}>
             <IconX size={18} />
           </button>
-        </div>
-        <div className="modal-body">
-          <nav className="modal-tabs">
-            {TABS.map((t) => (
-              <button key={t} className={t === tab ? "on" : ""} onClick={() => setTab(t)}>
-                {t === "Mac control" ? `${COMPUTER} control` : t}
-              </button>
-            ))}
-          </nav>
-          <div className="modal-pane">
+          <div className="settings-page" key={tab}>
+            <header>
+              <h1>{page.name}</h1>
+              <p>{page.lead}</p>
+            </header>
             {tab === "Assistant" && <HarnessPanel />}
             {tab === "Listening" && <ListenPanel />}
             {tab === "Voice" && <SpeakPanel />}

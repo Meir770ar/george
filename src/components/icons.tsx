@@ -131,3 +131,15 @@ export const IconTerminal = (p: P) => (
     <rect x="3" y="4.5" width="18" height="15" rx="3" />
   </Svg>
 );
+export const IconScreen = (p: P) => (
+  <Svg {...p}>
+    <rect x="3" y="4.5" width="18" height="12" rx="2.4" />
+    <path d="M9 20h6M12 16.5V20" />
+  </Svg>
+);
+export const IconKeyboard = (p: P) => (
+  <Svg {...p}>
+    <rect x="2.5" y="6" width="19" height="12" rx="2.6" />
+    <path d="M6.5 10h.01M10 10h.01M13.5 10h.01M17.5 10h.01M8 14h8" />
+  </Svg>
+);

@@ -61,7 +61,6 @@ export function PhonePanel() {
   return (
     <div className="panel">
       <section className="section">
-        <h3>Android phone</h3>
         <div className="toggle-note">
           Talk to George from your phone, and let it work in the phone's apps. Or turn on the phone by the message box, and what you ask here is done there. It needs the George app on the phone, and both
           on the same Wi-Fi. With Tailscale on both, it works from anywhere. What passes between them is encrypted. This {COMPUTER} has to be awake. While George works on the phone, pictures of its screen go to the model's company, as they do from the {COMPUTER}.

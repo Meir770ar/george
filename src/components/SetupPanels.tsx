@@ -151,7 +151,7 @@ export function HarnessPanel() {
 
   return (
     <div className="panel">
-      <div className="choices">
+      <div className="choices side-by-side">
         {harnesses.map((h) => (
           <Choice
             key={h.id}
@@ -358,7 +358,7 @@ function HowToTalk() {
   const why = useStore(() => cannotListen());
   const problem = useEar((s) => s.problem);
   return (
-    <div className="choices">
+    <div className="choices side-by-side">
       <Choice chosen={!handsFree} onPick={() => setSetting("handsFree", false)} title="Hold a key" note="George listens only while the talk key is down." />
       <Choice
         chosen={handsFree}
