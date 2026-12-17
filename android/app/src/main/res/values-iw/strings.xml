@@ -150,6 +150,11 @@
     <string name="settings">הגדרות</string>
     <string name="language">שפה</string>
     <string name="chosen">נבחרה</string>
+    <string name="aloud_title">לענות בקול</string>
+    <string name="aloud_on">להקריא תשובות</string>
+    <string name="aloud_off">לענות רק בכתב</string>
+    <string name="silent_on">תשובות רק בכתב</string>
+    <string name="silent_off">תשובות בקול שוב</string>
     <string name="permissions">הרשאות</string>
     <string name="computer">המחשב</string>
     <string name="off">כבוי</string>

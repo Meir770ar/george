@@ -199,7 +199,10 @@ class Overlay(private val service: HandsService) : GeorgeApp.Watcher {
         when (face) {
             Face.Rest -> shape.show(rest(), ui.dp(REST_WIDE), true, ui.dp(REST_TALL), REST_TALL, still)
             is Face.Line, Face.Deaf -> {
-                if (face is Face.Line) line.say(face.words, face.dot, face.lines, face.flows)
+                // While he works it only grows, so the shape doesn't jump with each step.
+                val working = face is Face.Line && face.dot == Dot.Look.BUSY && before is Face.Line && before.dot == Dot.Look.BUSY
+                line.words.minWidth = if (working) line.words.measuredWidth else 0
+                if (face is Face.Line) line.say(face.words, face.dot, face.lines, face.flows, calm = working)
                 else line.say(service.getString(R.string.mic_lapsed), Dot.Look.DEAF, 3, button = service.getString(R.string.mic_allow), pressed = ::allow)
                 if (line.flows) {
                     tick = object : Runnable {
@@ -378,7 +381,7 @@ class Overlay(private val service: HandsService) : GeorgeApp.Watcher {
             here -> null
             hold == Holding.State.LEAVING -> Face.Line(say(R.string.let_go_cancels), Dot.Look.AWAY)
             hold == Holding.State.ON -> Face.Line(say(R.string.listening), Dot.Look.LISTENING)
-            choosing -> Face.Choices("${app.target}|${app.connection}|${app.handsFree}|${app.cannotListen}|${app.showRest}")
+            choosing -> Face.Choices("${app.target}|${app.connection}|${app.handsFree}|${app.cannotListen}|${app.showRest}|${app.silent}")
             deaf -> Face.Deaf
             notice != null -> Face.Line(notice.orEmpty(), Dot.Look.AWAY, lines = 2)
             app.phase != Phase.IDLE || app.assistant.gate.working() ->
@@ -524,6 +527,10 @@ class Overlay(private val service: HandsService) : GeorgeApp.Watcher {
                 },
             ).apply { layoutParams = ui.wide(16) },
             ui.text(service.getString(if (app.cannotListen) R.string.free_cannot else R.string.free_why), 13, R.color.text2).apply { layoutParams = ui.wide(4) },
+            ui.row(
+                ui.text(service.getString(R.string.aloud_title), 16).apply { layoutParams = ui.rest() },
+                ui.switch(service.getString(R.string.aloud_title), !app.silent) { on -> app.silent = !on },
+            ).apply { layoutParams = ui.wide(16) },
             // It's the first thing to know about the pill, and nothing on screen gives it away.
             ui.text(service.getString(R.string.hold_hint), 13, R.color.text2).apply { layoutParams = ui.wide(12) },
             ui.text(connectionWords(service, app.connection), 13, R.color.text2).apply {

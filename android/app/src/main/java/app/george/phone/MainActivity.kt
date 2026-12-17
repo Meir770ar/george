@@ -188,6 +188,22 @@ class MainActivity : Activity(), GeorgeApp.Watcher {
         ellipsize = TextUtils.TruncateAt.END
     }
 
+    /** Whether he answers aloud: pressed, it's the other way. */
+    private val aloud by lazy {
+        ui.icon(R.drawable.ic_speaker, "") {
+            george.silent = !george.silent
+            showAloud()
+            george.notice(getString(if (george.silent) R.string.silent_on else R.string.silent_off))
+        }.apply { layoutParams = ui.square(48) }
+    }
+
+    private fun showAloud() {
+        val silent = george.silent
+        aloud.setImageResource(if (silent) R.drawable.ic_speaker_off else R.drawable.ic_speaker)
+        aloud.contentDescription = getString(if (silent) R.string.aloud_on else R.string.aloud_off)
+        aloud.alpha = if (silent) 0.55f else 1f
+    }
+
     private fun top(): View {
         heading = one(17, bold = true).apply { isAccessibilityHeading = true }
         heading.textDirection = View.TEXT_DIRECTION_FIRST_STRONG
@@ -195,6 +211,7 @@ class MainActivity : Activity(), GeorgeApp.Watcher {
         return ui.row(
             ui.icon(R.drawable.ic_menu, getString(R.string.chats)) { drawer.open(true) }.apply { layoutParams = ui.square(48) },
             ui.column(heading.apply { layoutParams = ui.wide() }, state.apply { layoutParams = ui.wide() }).apply { layoutParams = ui.rest(6) },
+            aloud,
             ui.icon(R.drawable.ic_new, getString(R.string.new_chat)) { fresh() }.apply { layoutParams = ui.square(48) },
         ).apply {
             minimumHeight = ui.dp(56)
@@ -209,6 +226,7 @@ class MainActivity : Activity(), GeorgeApp.Watcher {
     }
 
     override fun changed() {
+        showAloud()
         val connection = george.connection
         // The computer let this phone go, so it's back to finding one.
         if (connection == Connection.Unpaired && !george.paired()) {

@@ -20,6 +20,8 @@ class Talk(private val now: () -> Long, private val send: (JSONObject) -> Boolea
         fun stop()
         /** Quiet: somebody is talking to him. */
         fun hush()
+        /** Softer while it isn't known yet whether it's him being talked to, or louder again. */
+        fun duck(on: Boolean)
         /** He's working, or talking. */
         fun busy(): Boolean
         fun speaking(): Boolean
@@ -58,6 +60,8 @@ class Talk(private val now: () -> Long, private val send: (JSONObject) -> Boolea
             Cutter.News.Start -> {
                 hearing = true
                 overHim = then.speaking()
+                // In a conversation, someone may be talking over him: he lowers his voice at once.
+                if (awake && overHim) duck(true)
                 waiting = null
                 quietFrom = now()
             }
@@ -75,8 +79,18 @@ class Talk(private val now: () -> Long, private val send: (JSONObject) -> Boolea
             Cutter.News.Nothing -> {
                 hearing = false
                 waiting = null
+                duck(false)
             }
         }
+    }
+
+    /** His voice was lowered for this, and is put back only if it was. */
+    private var ducked = false
+
+    private fun duck(on: Boolean) {
+        if (on == ducked) return
+        ducked = on
+        then.duck(on)
     }
 
     private fun write(samples: ShortArray) {
@@ -100,7 +114,11 @@ class Talk(private val now: () -> Long, private val send: (JSONObject) -> Boolea
         // It's for him, whatever it turns out to be in the end: that needn't wait for the end.
         if (how in listOf("wake", "request", "stop", "bye", "yes", "no")) {
             wake()
+            ducked = false
             if (then.speaking()) then.hush()
+        } else if (it.over) {
+            // It wasn't for him, or it was his own voice coming back.
+            duck(false)
         }
         if (it.over) judge(it)
     }

@@ -34,6 +34,9 @@ val Context.george: GeorgeApp get() = applicationContext as GeorgeApp
  * Holds the one [Assistant] and what there is to show. Everything shown is read and
  * changed on the main thread.
  */
+/** How long a step's words stay up while he thinks after it. */
+private const val STEP_STAYS_MS = 2_500L
+
 class GeorgeApp : Application() {
     interface Watcher {
         fun changed()
@@ -68,6 +71,8 @@ class GeorgeApp : Application() {
         private set
     var phaseText = ""
         private set
+    /** When the last step was told of. */
+    private var stepAt = 0L
     var answer: String? = null
         private set
     @Volatile
@@ -174,6 +179,15 @@ class GeorgeApp : Application() {
         }
 
     /** Listening with no button held. Off until the user turns it on. */
+    /** He answers in writing only. */
+    var silent: Boolean
+        get() = prefs.getBoolean("silent", false)
+        set(value) {
+            prefs.edit().putBoolean("silent", value).apply()
+            if (value) voice.stop()
+            changed()
+        }
+
     var handsFree: Boolean
         get() = prefs.getBoolean("free", false)
         set(value) {
@@ -338,7 +352,16 @@ class GeorgeApp : Application() {
 
         override fun phase(phase: Phase, text: String) = update {
             this@GeorgeApp.phase = phase
-            phaseText = text
+            // Between two steps he thinks for a moment. The step before stays up meanwhile,
+            // or the words would flash back and forth several times a second.
+            val now = SystemClock.elapsedRealtime()
+            if (text.isNotEmpty()) {
+                phaseText = text
+                stepAt = now
+            } else if (phase != Phase.THINKING || now - stepAt > STEP_STAYS_MS) {
+                phaseText = ""
+            }
+            if (phase == Phase.IDLE) phaseText = ""
         }
 
         override fun answer(request: String, text: String, wav: ByteArray?) {
@@ -349,7 +372,7 @@ class GeorgeApp : Application() {
                 if (text.isBlank() && wav == null || dismissedAt >= came) return@update
                 answer = text
                 answeredAt = came
-                voice.say(text, wav)
+                if (!silent) voice.say(text, wav)
             }
         }
 
