@@ -19,7 +19,8 @@ function Found({ ok, name, detail }: { ok: boolean; name: string; detail: string
       <span className="found-mark">{ok ? <IconCheck size={13} /> : null}</span>
       <span className="found-text">
         <span className="found-name">{name}</span>
-        <span className="found-detail">{detail}</span>
+        {/* A version such as "2.1.352 (Claude Code)" keeps its own order in Hebrew. */}
+        <span className="found-detail" dir="auto">{detail}</span>
       </span>
     </div>
   );
