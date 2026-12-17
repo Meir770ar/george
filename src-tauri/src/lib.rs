@@ -191,7 +191,14 @@ pub fn run() {
         .plugin(tauri_plugin_single_instance::init(|app, _, _| show_window(app.clone())))
         .plugin(
             tauri_plugin_global_shortcut::Builder::new()
-                .with_handler(|app, _shortcut, event| {
+                .with_handler(|app, shortcut, event| {
+                    // Return, while a question is up.
+                    if confirm::is_enter(shortcut) {
+                        if event.state() == ShortcutState::Pressed {
+                            confirm::entered();
+                        }
+                        return;
+                    }
                     // Down starts listening, up sends: the window decides what a tap means.
                     let down = event.state() == ShortcutState::Pressed;
                     recorder::talk_key(down);

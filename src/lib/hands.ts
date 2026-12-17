@@ -2,7 +2,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { create } from "zustand";
 import { useStore } from "../store";
-import { answerConfirm, beginAnswer, saysNo, saysYes, useConfirm } from "./confirm";
+import { answerConfirm, approves, beginAnswer, saysNo, saysYes, useConfirm } from "./confirm";
 import { flash } from "./local";
 import { isOwnVoice, noteSpeech, stopSpeaking, useVoice } from "./voice";
 
@@ -130,6 +130,9 @@ export function listenHandsFree({ request, stop }: Hooks): () => void {
 
   const heard = async (it: Utterance, said: string) => {
     if (over || it.began <= closedAt || !said || isOwnVoice(said)) return;
+    // A question is up: agreeing to it needs no name first, whoever it was asked by.
+    const question = useConfirm.getState().asking;
+    if (question && !awake() && approves(withoutTheName(said))) return answerConfirm(question.id, true);
     const made = judge(said, awake());
     if (made.as === "nothing") return;
     wake();
@@ -137,10 +140,11 @@ export function listenHandsFree({ request, stop }: Hooks): () => void {
     const words = made.as === "request" ? made.text : withoutTheName(said);
     const asking = useConfirm.getState().asking;
     if (asking) {
-      // Anyone in the room may be talking, and only a plain answer is taken for one. Money
-      // and deletions aren't agreed to this way at all.
+      // Anyone in the room may be talking, and only a plain answer is taken for one. For
+      // money and deletions a "yes" in passing isn't enough: it takes "I approve".
       if (saysNo(words)) return answerConfirm(asking.id, false);
-      if (saysYes(words)) return asking.strict ? flash("Press the button to agree to this") : answerConfirm(asking.id, true);
+      if (approves(words)) return answerConfirm(asking.id, true);
+      if (saysYes(words)) return asking.strict ? flash(/[א-ת]/.test(words) ? "תגיד ״אני מאשר״, או תלחץ Enter" : "Say “I approve”, or press Return") : answerConfirm(asking.id, true);
       return;
     }
     if (made.as === "stop") {

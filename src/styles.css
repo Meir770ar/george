@@ -1788,6 +1788,11 @@ html.windows .bar {
   font-weight: 600;
   white-space: nowrap;
 }
+.bar-key {
+  margin-inline-start: 7px;
+  font: inherit;
+  opacity: 0.7;
+}
 .bar-no {
   color: inherit;
   background: rgba(127, 127, 127, 0.24);

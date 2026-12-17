@@ -23,6 +23,8 @@ const DOUBLE_ESCAPE_MS: u64 = 1000;
 const MOVED_ENOUGH: i64 = 14;
 
 static TOUCHED: AtomicU64 = AtomicU64::new(0);
+/// When the user last typed anything, expected or not.
+static TYPED: AtomicU64 = AtomicU64::new(0);
 static STOPPED: AtomicU64 = AtomicU64::new(0);
 static ESCAPED: AtomicU64 = AtomicU64::new(0);
 static MOVED: AtomicI64 = AtomicI64::new(0);
@@ -71,7 +73,11 @@ fn saw(hand: Hand) {
                 touch();
             }
         }
-        Hand::Key { .. } | Hand::Pressed => touch(),
+        Hand::Key { .. } => {
+            TYPED.store(now, SeqCst);
+            touch();
+        }
+        Hand::Pressed => touch(),
     }
 }
 
@@ -79,6 +85,23 @@ fn saw(hand: Hand) {
 #[tauri::command]
 pub fn guard_arm(app: AppHandle, on: bool) {
     let _ = APP.set(app);
+    WORKING.store(on, SeqCst);
+    settle();
+}
+
+static WORKING: AtomicBool = AtomicBool::new(false);
+static ASKING: AtomicBool = AtomicBool::new(false);
+
+/// Noticed while a question is up too, whoever asked it: whether they're typing matters.
+pub fn while_asking(on: bool) {
+    ASKING.store(on, SeqCst);
+    settle();
+}
+
+fn settle() {
+    static ONE: std::sync::Mutex<()> = std::sync::Mutex::new(());
+    let _one = ONE.lock();
+    let on = WORKING.load(SeqCst) || ASKING.load(SeqCst);
     if on == ARMED.swap(on, SeqCst) {
         return;
     }
@@ -92,6 +115,10 @@ pub fn guard_arm(app: AppHandle, on: bool) {
 /// The user's hand is about to be on the mouse because George asked something.
 pub fn expect_hand(ms: u64) {
     EXPECTED.store(now_ms() + ms, SeqCst);
+}
+
+pub fn typed_since(at: u64) -> bool {
+    TYPED.load(SeqCst) > at
 }
 
 pub fn touched_since(at: u64) -> bool {

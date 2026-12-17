@@ -1,6 +1,7 @@
 //! "About to send. Go ahead?" Asked in the bar, with a countdown, right before a step
 //! that can't be taken back. A plain message goes when the time is up unless it's cancelled;
-//! everything else goes only if the user presses the button. `george-act` asks
+//! everything else goes only if the user says so: with the button, with Return, or by saying
+//! that they approve. `george-act` asks
 //! through a socket, so saying "the user agreed" isn't enough. It's a guard against
 //! mistakes, not a wall: an agent allowed to run any command can press buttons without it.
 
@@ -15,6 +16,7 @@ use std::time::Duration;
 
 use serde_json::{json, Value};
 use tauri::{AppHandle, Emitter};
+use tauri_plugin_global_shortcut::{Code, GlobalShortcutExt, Shortcut};
 
 use crate::{detect::data_dir, guard, now_ms};
 
@@ -36,6 +38,62 @@ static HELD: AtomicU64 = AtomicU64::new(0);
 const SHOW_WITHIN_MS: u64 = 4_000;
 /// A press this soon was meant for whatever was there before.
 const TOO_SOON_MS: u64 = 450;
+
+/// Return says yes while a question is up, whichever app is in front, and goes no further
+/// than George. It's taken only once the question has been there to read, and never from
+/// someone in the middle of typing: their Return is meant for what they're writing.
+struct Enter<'a> {
+    app: &'a AppHandle,
+    id: u64,
+    on: bool,
+}
+const READ_MS: u64 = 800;
+const TYPING_MS: u64 = 1_200;
+
+/// The one by the numbers is a key of its own on a Mac. To Windows both are the same.
+fn enter_keys() -> Vec<Shortcut> {
+    let keys: &[Code] = if cfg!(windows) { &[Code::Enter] } else { &[Code::Enter, Code::NumpadEnter] };
+    keys.iter().map(|key| Shortcut::new(None, *key)).collect()
+}
+
+/// Whether a shortcut that was pressed is this one.
+pub fn is_enter(shortcut: &Shortcut) -> bool {
+    enter_keys().contains(shortcut)
+}
+
+/// Return was pressed while it was George's.
+pub fn entered() {
+    if let Ok(waiting) = WAITING.lock() {
+        if let Some((_, tell)) = waiting.as_ref() {
+            let _ = tell.send(true);
+        }
+    }
+}
+
+impl Enter<'_> {
+    fn take(&mut self, wanted: bool) {
+        if wanted == self.on {
+            return;
+        }
+        let shortcuts = self.app.global_shortcut();
+        for key in enter_keys() {
+            let done = if wanted { shortcuts.register(key) } else { shortcuts.unregister(key) };
+            if let Err(e) = done {
+                crate::note(&format!("confirm: return key: {e}"));
+            }
+        }
+        self.on = wanted;
+        let _ = self.app.emit("confirm:enter", json!({ "id": self.id, "on": wanted }));
+    }
+}
+
+/// Let go before anything else is done: the step itself may be a press of Return.
+impl Drop for Enter<'_> {
+    fn drop(&mut self) {
+        self.take(false);
+        guard::while_asking(false);
+    }
+}
 
 /// George was told to stop: whatever is being asked, the answer is no.
 pub fn cancel() {
@@ -64,8 +122,15 @@ pub fn ask(app: &AppHandle, what: &str, strict: bool) -> bool {
     let on_phone = crate::phone::relay_confirm(id, what, strict, ms);
     let mut end = asked + ms;
     let mut held = false;
+    guard::while_asking(true);
+    let mut enter = Enter { app, id, on: false };
+    let mut seen = None;
     let yes = loop {
         let now = now_ms();
+        if SHOWN.load(SeqCst) == id {
+            let seen = *seen.get_or_insert(now);
+            enter.take(now > seen + READ_MS && !guard::typed_since(now.saturating_sub(TYPING_MS)));
+        }
         if called_off() || (!on_phone && SHOWN.load(SeqCst) != id && now > asked + SHOW_WITHIN_MS) {
             break false;
         }
@@ -85,6 +150,7 @@ pub fn ask(app: &AppHandle, what: &str, strict: bool) -> bool {
             }
         }
     };
+    drop(enter);
     if let Ok(mut waiting) = WAITING.lock() {
         *waiting = None;
     }

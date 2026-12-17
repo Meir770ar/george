@@ -65,8 +65,8 @@ picture too.
 
 ### Ask first
 
-Paying, deleting and publishing stop at a question and wait for your press. A plain message
-shows you the words, counts down, and goes unless you cancel.
+Paying, deleting and publishing stop at a question until you press the button or Return, or say
+“I approve”. A plain message shows you the words, counts down, and goes unless you cancel.
 
 <img src="docs/asking.gif" width="400" alt="George asks before paying for two inner tubes. The pointer presses No, and nothing is ordered">
 

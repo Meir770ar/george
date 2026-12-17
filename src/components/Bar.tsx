@@ -135,6 +135,7 @@ export function Bar() {
                 {hebrew ? "שליחה" : "Send"} <Countdown until={state.confirm.until} />
               </>
             )}
+            {state.confirm.enter && <kbd className="bar-key" aria-label="Return">⏎</kbd>}
           </button>
         </span>
       ) : phase === "recording" ? (
