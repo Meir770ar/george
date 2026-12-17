@@ -47,6 +47,13 @@ export const IconMic = (p: P) => (
     <path d="M5.5 11.5a6.5 6.5 0 0 0 13 0M12 18v3" />
   </Svg>
 );
+/** The pointer; `off` crosses it out. */
+export const IconCursor = (p: P & { off?: boolean }) => (
+  <Svg size={p.size}>
+    <path d="M6 3.5 18.5 12l-5.6 1.3-2.9 5.2Z" />
+    {p.off && <path d="M3.5 3.5l17 17" />}
+  </Svg>
+);
 export const IconPhone = (p: P) => (
   <Svg {...p}>
     <rect x="7" y="2.5" width="10" height="19" rx="2.6" />

@@ -16,6 +16,7 @@ import { canListen, cancelListening, finishListening, speak, startListening, sto
 import {
   IconArrowUp,
   IconCheck,
+  IconCursor,
   IconChevronDown,
   IconChevronRight,
   IconCopy,
@@ -225,15 +226,15 @@ function BuddySwitch() {
   const on = useStore((s) => s.settings.buddy);
   return (
     <button
-      className={"chip screen-switch" + (on ? " on" : "")}
+      className={"round ghost cursor-switch" + (on ? "" : " off")}
       role="switch"
       aria-checked={on}
-      aria-label="Companion by the pointer"
+      aria-label="George by the pointer"
       data-tour="buddy"
-      title={on ? "A small George follows your pointer in every app, showing when he listens, works or answers. Click to hide it." : "Show a small George by your pointer in every app. Click to turn on."}
+      title={on ? "A small George follows your pointer in every app. Click to hide it." : "Show a small George by your pointer in every app."}
       onClick={() => useStore.getState().setSetting("buddy", !on)}
     >
-      <span className="screen-dot" /> Companion
+      <IconCursor size={19} off={!on} />
     </button>
   );
 }
@@ -314,7 +315,6 @@ function ModelControls() {
       )}
       <ScreenSwitch />
       <EarSwitch />
-      <BuddySwitch />
     </div>
   );
 }
@@ -724,6 +724,7 @@ function Composer({ conversationId, hero }: { conversationId: string | null; her
                 <IconX size={18} />
               </button>
             )}
+            {mic === "idle" && <BuddySwitch />}
             {mic === "idle" && !recording && (
               <button className="round ghost" data-tour="record" title="Show George how: record what you do" onClick={() => void startRecording()}>
                 <IconRecord size={19} />

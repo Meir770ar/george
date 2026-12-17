@@ -2636,3 +2636,4 @@ html.windows .bar {
 .tour-dots i { width: 6px; height: 6px; border-radius: 50%; background: currentColor; opacity: 0.2; }
 .tour-dots i.on { opacity: 0.8; }
 .choice-title .badge { margin-left: 8px; vertical-align: 1px; }
+.round.cursor-switch.off { opacity: 0.55; }
