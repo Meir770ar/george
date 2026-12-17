@@ -116,4 +116,12 @@ export const RUST: Record<string, string> = {
   "The waiting update isn't signed by whoever made this George, so it wasn't installed.": "העדכון שממתין לא חתום על ידי מי שיצר את ג׳ורג׳ הזה, ולכן לא הותקן.",
   "The new version that came isn't signed as it should be, so it was thrown away.": "הגרסה החדשה שהגיעה לא חתומה כמו שצריך, ולכן נמחקה.",
   "The update that was fetched has changed since, so it wasn't installed.": "העדכון שהורד השתנה מאז, ולכן לא הותקן.",
+  // Filled in by Rust with format!; read back through FILLED in src/i18n/index.ts.
+  "Opened {app}": "נפתח: {app}",
+  "Opened the tab {title}": "נפתחה הלשונית {title}",
+  "Pressed {name}": "נלחץ: {name}",
+  "Recording without {first}. Allow it for George under Privacy & Security to include it next time.": "מקליט בלי {first}. כדי שזה ייכלל בפעם הבאה, צריך לאשר את זה לג׳ורג׳ ב״פרטיות ואבטחה״.",
+  "Recording without {first} and {second}. Allow it for George under Privacy & Security to include it next time.": "מקליט בלי {first} ובלי {second}. כדי שזה ייכלל בפעם הבאה, צריך לאשר את זה לג׳ורג׳ ב״פרטיות ואבטחה״.",
+  "screenshots (Screen Recording)": "צילומי מסך (הקלטת מסך)",
+  "the names of what you click (Accessibility)": "שמות מה שלוחצים עליו (נגישות)",
 };

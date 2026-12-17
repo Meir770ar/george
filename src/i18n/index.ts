@@ -63,9 +63,40 @@ export const isRtl = () => RTL.has(current);
  * translation yet shows in English. `{name}` in the text is filled from `vars`.
  */
 export function t(english: string, vars?: Record<string, string | number>): string {
-  const text = TABLES[current][english] ?? english;
-  return vars ? text.replace(/\{(\w+)\}/g, (whole, key: string) => (key in vars ? String(vars[key]) : whole)) : text;
+  const table = TABLES[current];
+  let text = table[english];
+  if (text === undefined) {
+    // Rust fills some of its messages in before they get here ("Opened Calculator"):
+    // find the pattern it was made from, and fill in the translation of that instead.
+    const made = english && FILLED.find(([pattern]) => pattern.test(english));
+    if (made && table[made[1]] !== undefined) {
+      const [pattern, key, names, ours] = made;
+      const found = pattern.exec(english)!;
+      const filled: Record<string, string> = {};
+      names.forEach((name, i) => (filled[name] = ours ? t(found[i + 1]) : found[i + 1]));
+      return fill(table[key], { ...filled, ...vars });
+    }
+    text = english;
+  }
+  return vars ? fill(text, vars) : text;
 }
+
+function fill(text: string, vars: Record<string, string | number>): string {
+  return text.replace(/\{(\w+)\}/g, (whole, key: string) => (key in vars ? String(vars[key]) : whole));
+}
+
+/**
+ * Messages Rust builds with format!: how to read each back into its key and the parts
+ * filled in. The last field says whether those parts are George's own words, to be
+ * translated too, or names from the screen (an app, a button), to be kept as they are.
+ */
+const FILLED: [RegExp, string, string[], boolean][] = [
+  [/^Opened the tab (.+)$/s, "Opened the tab {title}", ["title"], false],
+  [/^Opened (.+)$/s, "Opened {app}", ["app"], false],
+  [/^Pressed (.+)$/s, "Pressed {name}", ["name"], false],
+  [/^Recording without (.+) and (.+)\. Allow it for George under Privacy & Security to include it next time\.$/s, "Recording without {first} and {second}. Allow it for George under Privacy & Security to include it next time.", ["first", "second"], true],
+  [/^Recording without (.+)\. Allow it for George under Privacy & Security to include it next time\.$/s, "Recording without {first}. Allow it for George under Privacy & Security to include it next time.", ["first"], true],
+];
 
 /** Re-render a component when the language changes. Call it at the top of each root. */
 export function useLanguage(): UiLanguage {

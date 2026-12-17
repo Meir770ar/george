@@ -246,6 +246,13 @@ button:disabled {
 html.windows .chat-head.bare {
   padding-inline-start: 10px;
 }
+/* Right to left, the Mac's traffic lights stay at the top left, where the chat's end now is. */
+html[dir="rtl"]:not(.windows) .chat-head {
+  padding-left: 84px;
+}
+html[dir="rtl"]:not(.windows) .chat-head.bare {
+  padding-right: 10px;
+}
 .picker {
   position: relative;
 }
