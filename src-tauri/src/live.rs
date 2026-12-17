@@ -637,8 +637,22 @@ fn pair(text: &str) -> Option<(f64, f64)> {
     Some((x.trim().parse().ok()?, y.trim().parse().ok()?))
 }
 
+/// What follows "done" when it's what a line begins with, whether or not a space comes
+/// next: models sometimes run it into the first word of the reply, "doneרואים…".
+fn done_with(line: &str) -> Option<&str> {
+    let rest = line.trim_start().strip_prefix("done")?;
+    match rest.chars().next() {
+        None => Some(""),
+        Some(c) if c.is_whitespace() || !c.is_ascii_alphanumeric() && c != '_' && c != '-' => Some(rest.trim_start()),
+        _ => None,
+    }
+}
+
 fn read_line(line: &str) -> Line {
     let line = line.trim();
+    if let Some(reply) = done_with(line) {
+        return Line::Done(reply.into());
+    }
     let (word, rest) = line.split_once(char::is_whitespace).unwrap_or((line, ""));
     let rest = rest.trim();
     let unknown = || Line::Unknown(line.to_string());
@@ -1175,6 +1189,7 @@ impl Run<'_> {
         let mut skipping = false;
         let mut commands = 0;
         let mut reader = Reader::default();
+        let mut prose: Vec<String> = Vec::new();
         loop {
             if outcome.is_none() && self.stopped() {
                 outcome = Some(Reply::Stopped);
@@ -1208,7 +1223,7 @@ impl Run<'_> {
             }
             // "done" needn't wait for its line to end: the reply is shown as it comes.
             if !replying && !skipping && commands == 0 && !reader.waiting() {
-                if let Some(reply) = written.trim_start().strip_prefix("done ") {
+                if let Some(reply) = done_with(&written).filter(|_| written.trim_start().chars().nth(4).is_some()) {
                     if !written.contains('\n') {
                         self.send(json!({ "type": "delta", "text": reply }));
                         written.clear();
@@ -1228,6 +1243,10 @@ impl Run<'_> {
                     continue;
                 }
                 let mut heard = reader.hear(&line);
+                // Passed over as thinking aloud: kept, in case it turns out to be all there is.
+                if heard.is_empty() && !reader.waiting() && !line.trim().is_empty() && !line.trim_start().starts_with('<') {
+                    prose.push(line.trim().to_string());
+                }
                 let tagged = reader.tagged;
                 if over && written.trim().is_empty() && !matches!(heard.last(), Some(Heard::Stop(_))) {
                     heard.extend(reader.end());
@@ -1283,6 +1302,12 @@ impl Run<'_> {
                         session.cut(&turn);
                     }
                 }
+            }
+            // A reply of words, with nothing to do and no done, to a request nothing was done for
+            // yet: those words are the answer. In the middle of work they're only a remark.
+            if over && outcome.is_none() && commands == 0 && self.steps == 0 && !skipping && !prose.is_empty() {
+                self.send(json!({ "type": "delta", "text": prose.join("\n") }));
+                outcome = Some(Reply::Done);
             }
             if over {
                 crate::note(&format!(
@@ -1627,6 +1652,11 @@ mod tests {
         }
         assert_eq!(read_line("cut 90,40 10,20"), Line::Cut((10.0, 20.0), (90.0, 40.0)));
         assert_eq!(read_line("erase"), Line::Erase);
+        // "done" run into the reply, as Gemini sometimes writes it, but not a word that begins with it.
+        assert_eq!(read_line("doneרואים חלון דפדפן"), Line::Done("רואים חלון דפדפן".into()));
+        assert_eq!(read_line("done: It's open."), Line::Done(": It's open.".into()));
+        assert_eq!(read_line("done"), Line::Done(String::new()));
+        assert_eq!(read_line("doney 1,2"), Line::Unknown("doney 1,2".into()));
         for no in ["box 10,20", "circle 1,2 3,4 5,6", "note 5,6", "cut 1,2", "box a b"] {
             assert_eq!(read_line(no), Line::Unknown(no.into()));
         }
@@ -1753,7 +1783,8 @@ mod tests {
             let asked = Instant::now();
             let picture = Picture { data: std::fs::read(&file).unwrap(), origin: (0.0, 0.0), points: (1512.0, 982.0), size: (1512.0, 982.0), about: String::new() };
             let scale = if session.thousandths { "X and Y run from 0 to 1000 across and down the picture:" } else { "The picture is 1512x982:" };
-            let id = session.show(&format!("User: click {}\nIn front: \"Mail\". {scale}", name.split('_').next().unwrap()), &picture).unwrap();
+            let ask = std::env::var("GEORGE_TRY_ASK").unwrap_or_else(|_| format!("click {}", name.split('_').next().unwrap()));
+            let id = session.show(&format!("User: {ask}\nIn front: \"Mail\". {scale}"), &picture).unwrap();
             let mut said = String::new();
             'answer: loop {
                 let event = session.from.recv_timeout(Duration::from_secs(40)).unwrap();
