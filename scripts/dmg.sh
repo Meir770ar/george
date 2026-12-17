@@ -1,5 +1,5 @@
 #!/bin/zsh -l
-# Builds George for the Mac to hand out: installers/George-<version>-Mac.dmg to install
+# Builds George for the Mac to hand out, one app for both Apple silicon and Intel: installers/George-<version>-Mac.dmg to install
 # from, and George-<version>-Mac.tar.gz for those who have it to update from.
 #
 # It's signed with a certificate of its own, kept in ~/.george-release, that costs nothing.
@@ -13,10 +13,13 @@ export RUSTFLAGS="--remap-path-prefix=$HOME=~"
 # Other flags, so a folder of its own: the everyday build isn't thrown away.
 export CARGO_TARGET_DIR="$PWD/src-tauri/target/handout"
 version=$(node -p "require('./src-tauri/tauri.conf.json').version")
-built=$CARGO_TARGET_DIR/release/bundle/macos/George.app
+built=$CARGO_TARGET_DIR/universal-apple-darwin/release/bundle/macos/George.app
 image="installers/George-$version-Mac.dmg"
+# Intel Macs need this, once: rustup target add x86_64-apple-darwin
 keys="$HOME/.george-release"
-[ "$1" = "--no-build" ] || pnpm tauri build --bundles app
+[ "$1" = "--no-build" ] || pnpm tauri build --target universal-apple-darwin --bundles app
+# Both kinds of Mac, or it isn't handed out.
+[ "$(lipo -archs "$built/Contents/MacOS/george")" = "x86_64 arm64" ] || { echo "The app isn't for both kinds of Mac."; exit 1 }
 work=$(mktemp -d)
 ditto "$built" "$work/George.app"
 sign=(codesign --force --deep -i app.george.desktop --entitlements src-tauri/entitlements.plist)

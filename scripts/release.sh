@@ -23,7 +23,7 @@ cp installers/George_${version}_x64-setup.exe $out/George-$version-Windows.exe
 cp installers/George_${version}_arm64-setup.exe $out/George-$version-Windows-ARM.exe
 cp android/dist/george.apk $out/George-Android-$phone.apk
 # Nobody's home folder in what's handed out.
-for file in src-tauri/target/handout/release/george src-tauri/target/*-pc-windows-msvc/release/george.exe; do
+for file in src-tauri/target/handout/universal-apple-darwin/release/george src-tauri/target/*-pc-windows-msvc/release/george.exe; do
   ! strings "$file" | grep -q "$HOME" || { echo "$file names your home folder."; exit 1 }
 done
 node scripts/release.mjs $out "$notes"

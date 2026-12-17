@@ -19,7 +19,9 @@ const add = (kind, name, more = {}) => {
   files[kind] = { url: `${from}/${name}`, sha256: createHash("sha256").update(readFileSync(path)).digest("hex"), ...more };
 };
 const signer = existsSync(join(folder, "signer.txt")) ? readFileSync(join(folder, "signer.txt"), "utf8").trim() : "";
+// One app for both kinds of Mac.
 add("mac-arm64", `George-${version}-Mac.tar.gz`, { signer });
+add("mac-x64", `George-${version}-Mac.tar.gz`, { signer });
 add("windows-x64", `George-${version}-Windows.exe`);
 add("windows-arm64", `George-${version}-Windows-ARM.exe`);
 const apk = `George-Android-${phone.name}.apk`;

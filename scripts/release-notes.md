@@ -2,7 +2,7 @@
 
 | | File |
 |---|---|
-| **Mac** with Apple silicon, macOS 13.3 or later | `George-VERSION-Mac.dmg` |
+| **Mac**, Apple silicon or Intel, macOS 13.3 or later | `George-VERSION-Mac.dmg` |
 | **Windows 11**, ordinary PC | `George-VERSION-Windows.exe` |
 | **Windows 11**, ARM PC | `George-VERSION-Windows-ARM.exe` |
 | **Android 12** or later, with George on a computer | `George-Android-PHONE.apk` |

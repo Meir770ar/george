@@ -106,7 +106,7 @@ and shows **Restart to update**. You can turn that off in Settings, General.
 
 It takes one of the agents above and:
 
-- macOS 13.3 or later (Apple silicon is what it's been tested on)
+- macOS 13.3 or later, on Apple silicon or Intel (Intel hasn't been tried on a real one yet)
 - Xcode's command line tools: `xcode-select --install`
 - [Rust](https://rustup.rs) 1.85, [Node](https://nodejs.org) 20 and [pnpm](https://pnpm.io/installation), or later
 

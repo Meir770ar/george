@@ -91,7 +91,7 @@ fn cannot() -> &'static str {
     #[cfg(target_os = "macos")]
     {
         if cfg!(not(target_arch = "aarch64")) {
-            return "It needs a Mac with Apple silicon.";
+            return "Its voices need a Mac with Apple silicon. The Mac's own voices work on this one.";
         }
         let version = std::process::Command::new("/usr/bin/sw_vers").arg("-productVersion").output().map(|o| String::from_utf8_lossy(&o.stdout).to_string()).unwrap_or_default();
         if version.split('.').next().and_then(|v| v.trim().parse::<u32>().ok()).is_some_and(|v| v < 14) {
