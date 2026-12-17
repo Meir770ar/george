@@ -58,6 +58,8 @@ class MainActivity : Activity(), GeorgeApp.Watcher {
     private val face by lazy { GeorgeView(this) }
     private val main = Handler(Looper.getMainLooper())
 
+    override fun attachBaseContext(base: android.content.Context) = super.attachBaseContext(Lang.wrap(base))
+
     override fun onCreate(saved: Bundle?) {
         super.onCreate(saved)
         if (!welcomed()) return

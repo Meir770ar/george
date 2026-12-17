@@ -19,6 +19,11 @@ class LinkService : Service(), GeorgeApp.Watcher {
     private var shown = ""
     private var paired = false
 
+    private val words = Lang.Words { baseContext }
+
+    /** George's own words in the language chosen, also when it's chosen while this is running. */
+    override fun getResources(): android.content.res.Resources = words.resources(super.getResources())
+
     override fun onCreate() {
         super.onCreate()
         getSystemService(NotificationManager::class.java)

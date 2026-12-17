@@ -16,6 +16,8 @@ class SettingsActivity : Activity(), GeorgeApp.Watcher {
     private lateinit var page: LinearLayout
     private var drawn = ""
 
+    override fun attachBaseContext(base: android.content.Context) = super.attachBaseContext(Lang.wrap(base))
+
     override fun onCreate(saved: Bundle?) {
         super.onCreate(saved)
         title = getString(R.string.settings)
@@ -93,7 +95,7 @@ class SettingsActivity : Activity(), GeorgeApp.Watcher {
         val connection = george.connection
         if (connection == Connection.Unpaired && !george.paired()) return finish()
         val missing = Need.missing(this)
-        val look = "$connection|$missing|${george.showRest}|${george.always}|${george.handsFree}|${george.cannotListen}|${george.updates.release}"
+        val look = "${Lang.now(this)}|$connection|$missing|${george.showRest}|${george.always}|${george.handsFree}|${george.cannotListen}|${george.updates.release}"
         if (look == drawn) return
         drawn = look
         page.removeAllViews()
@@ -133,6 +135,22 @@ class SettingsActivity : Activity(), GeorgeApp.Watcher {
         // Without his name to call him by, the pill is the only way to him.
         if (george.handsFree) ways += row(getString(R.string.show_rest), getString(R.string.show_rest_why), ui.switch(getString(R.string.show_rest), george.showRest) { george.showRest = it })
         page.addView(group(R.string.free_group, *ways.toTypedArray()))
+        val language = Lang.now(this)
+        page.addView(
+            group(
+                R.string.language,
+                *listOf(Lang.ENGLISH to "English", Lang.HEBREW to "עברית").map { (tag, name) ->
+                    val chosen = tag == language
+                    row(name, null, if (chosen) ui.icon(R.drawable.ic_check, getString(R.string.chosen), pad = 2).apply { layoutParams = ui.square(26) } else null) {
+                        Lang.choose(this, tag)
+                    }.apply {
+                        // Each name is in its own language, and reads its own way.
+                        textDirection = View.TEXT_DIRECTION_FIRST_STRONG
+                        isSelected = chosen
+                    }
+                }.toTypedArray(),
+            ),
+        )
         page.addView(
             ui.column(ui.text(getString(R.string.blocker_title), 15, R.color.text2, bold = true), ui.text(getString(R.string.blocker), 14, R.color.text3).apply { layoutParams = ui.wide(4) }).apply {
                 setPadding(ui.dp(16), 0, ui.dp(16), 0)

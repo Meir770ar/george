@@ -186,8 +186,24 @@ class GeorgeApp : Application() {
     /** The computer said that it has nothing to listen with. */
     var cannotListen = false
 
+    private val words = Lang.Words { baseContext }
+
+    /** George's own words in the language chosen, also when it's chosen while this is running. */
+    override fun getResources(): android.content.res.Resources = words.resources(super.getResources())
+
+    /** The language was changed: what's up over other apps and in the notification is said again. */
+    fun languageChanged() {
+        changed()
+        overlayRebuild?.invoke()
+    }
+
+    /** Set by the pill over other apps, so it can be made again in another language. */
+    @Volatile
+    var overlayRebuild: (() -> Unit)? = null
+
     override fun onCreate() {
         super.onCreate()
+        Lang.settle(this)
         device = PhoneDevice(this)
         voice = Voice(this) {
             if (!voice.speaking) main.post(::linger)

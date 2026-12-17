@@ -148,6 +148,8 @@
     <string name="missing_one">חסר עוד דבר אחד</string>
     <string name="missing_many">חסרים עוד %1$d דברים</string>
     <string name="settings">הגדרות</string>
+    <string name="language">שפה</string>
+    <string name="chosen">נבחרה</string>
     <string name="permissions">הרשאות</string>
     <string name="computer">המחשב</string>
     <string name="off">כבוי</string>
