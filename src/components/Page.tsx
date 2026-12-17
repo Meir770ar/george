@@ -1,0 +1,53 @@
+import { useEffect, useState } from "react";
+import { invoke } from "@tauri-apps/api/core";
+import { getCurrentWindow } from "@tauri-apps/api/window";
+import { IconCheck, IconX } from "./icons";
+
+/** What every page starts from, so a bare table still reads well. */
+const BASE = `<meta charset="utf-8"><style>
+html{color-scheme:light}body{margin:0;padding:20px;font:15px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",system-ui,sans-serif;color:#1d1d1f;background:#fff}
+table{border-collapse:collapse}th,td{padding:6px 10px;text-align:start}img,svg{max-width:100%}
+</style>`;
+
+/** A page George wrote, in a window of its own: move it by its bar, save it, close it.
+ *  Scripts don't run in it. */
+export function Page() {
+  const [page, setPage] = useState<{ html: string; title: string } | null>(null);
+  const [saved, setSaved] = useState("");
+  const [problem, setProblem] = useState("");
+  useEffect(() => void invoke<{ html: string; title: string }>("page_get").then(setPage), []);
+
+  const save = () =>
+    invoke<string>("page_save").then(
+      (path) => {
+        setProblem("");
+        setSaved(path.split(/[\\/]/).pop() ?? path);
+      },
+      (e) => setProblem(String(e)),
+    );
+
+  return (
+    <div className="page-card">
+      <header className="page-bar" data-tauri-drag-region>
+        <span className="page-title" data-tauri-drag-region title={page?.title}>
+          {saved ? (
+            <>
+              <IconCheck size={13} /> Saved in Documents, George
+            </>
+          ) : (
+            problem || page?.title || ""
+          )}
+        </span>
+        <button className="page-save" onClick={() => void save()}>
+          Save
+        </button>
+        <button className="page-close" aria-label="Close" onClick={() => void invoke("page_close")}>
+          <IconX size={14} />
+        </button>
+      </header>
+      {/* No allow-scripts and no allow-same-origin: the page is only looked at. */}
+      {page && <iframe className="page-frame" sandbox="" srcDoc={BASE + page.html} title={page.title} />}
+      <div className="page-grip" aria-hidden onMouseDown={() => void getCurrentWindow().startResizeDragging("SouthEast")} />
+    </div>
+  );
+}

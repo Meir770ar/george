@@ -1,0 +1,174 @@
+//! A page George writes, in HTML and CSS, shown in a small window of its own over the
+//! screen: a table, a chart, a little site. Scripts don't run in it. The user can move
+//! it, resize it, close it, and save it as a file to keep.
+
+use std::collections::HashMap;
+use std::path::PathBuf;
+use std::sync::atomic::{AtomicU64, Ordering::SeqCst};
+use std::sync::Mutex;
+use std::time::Duration;
+
+use serde_json::{json, Value};
+use tauri::{AppHandle, Manager, WebviewUrl, WebviewWindowBuilder};
+
+use crate::detect::home_dir;
+
+/// Window label → the page in it.
+static PAGES: Mutex<Option<HashMap<String, String>>> = Mutex::new(None);
+static NEXT: AtomicU64 = AtomicU64::new(1);
+/// The most a page may be.
+const MOST: usize = 200_000;
+/// Pages up at once.
+const MOST_UP: usize = 8;
+
+/// The page's title: its <title>, or else its first heading.
+pub fn title_of(html: &str) -> String {
+    let lower = html.to_lowercase();
+    for tag in ["title", "h1", "h2"] {
+        if let Some(start) = lower.find(&format!("<{tag}")) {
+            let Some(open_end) = lower[start..].find('>').map(|i| start + i + 1) else { continue };
+            let Some(end) = lower[open_end..].find(&format!("</{tag}")).map(|i| open_end + i) else { continue };
+            let mut text = String::new();
+            let mut inside = false;
+            for c in html[open_end..end].chars() {
+                match c {
+                    '<' => inside = true,
+                    '>' => inside = false,
+                    c if !inside => text.push(c),
+                    _ => {}
+                }
+            }
+            let text = text.split_whitespace().collect::<Vec<_>>().join(" ");
+            if !text.is_empty() {
+                return text.chars().take(80).collect();
+            }
+        }
+    }
+    "George page".into()
+}
+
+/// Show a page with its top left corner at (x, y) on the desktop, that size.
+pub fn show(app: &AppHandle, [x, y, w, h]: [f64; 4], html: &str) -> Result<String, String> {
+    if html.trim().is_empty() {
+        return Err("the page is empty".into());
+    }
+    if html.len() > MOST {
+        return Err(format!("the page is too long: at most {MOST} characters"));
+    }
+    let label = format!("page-{}", NEXT.fetch_add(1, SeqCst));
+    {
+        let mut pages = PAGES.lock().map_err(|e| e.to_string())?;
+        let pages = pages.get_or_insert_with(HashMap::new);
+        // Ones the user closed with the window's own means are gone already.
+        pages.retain(|label, _| app.get_webview_window(label).is_some());
+        if pages.len() >= MOST_UP {
+            return Err("there are too many pages up already: the user can close some".into());
+        }
+        pages.insert(label.clone(), html.to_string());
+    }
+    let title = title_of(html);
+    // Room for the bar on top, and never smaller than can be read.
+    let (w, h) = (w.max(320.0), h.max(220.0) + 40.0);
+    let (tell, told) = std::sync::mpsc::channel();
+    let (on, name, heading) = (app.clone(), label.clone(), title.clone());
+    app.run_on_main_thread(move || {
+        let built = WebviewWindowBuilder::new(&on, &name, WebviewUrl::App("index.html".into()))
+            .title(&heading)
+            .decorations(false)
+            .transparent(true)
+            .shadow(true)
+            .always_on_top(true)
+            .skip_taskbar(true)
+            .resizable(true)
+            .focused(false)
+            .accept_first_mouse(true)
+            .visible(false)
+            .build()
+            .and_then(|window| {
+                #[cfg(windows)]
+                let placed = window.set_position(tauri::PhysicalPosition::new(x, y - 40.0)).and_then(|()| window.set_size(tauri::PhysicalSize::new(w, h)));
+                #[cfg(not(windows))]
+                let placed = window.set_position(tauri::LogicalPosition::new(x, y - 40.0)).and_then(|()| window.set_size(tauri::LogicalSize::new(w, h)));
+                placed.and_then(|()| window.show())
+            });
+        let _ = tell.send(built.map(|_| ()).map_err(|e| e.to_string()));
+    })
+    .map_err(|e| e.to_string())?;
+    told.recv_timeout(Duration::from_secs(5)).map_err(|_| "couldn't open a window for the page".to_string())??;
+    Ok(title)
+}
+
+/// The page for the window asking.
+#[tauri::command]
+pub fn page_get(window: tauri::WebviewWindow) -> Value {
+    let html = PAGES.lock().ok().and_then(|p| p.as_ref().and_then(|p| p.get(window.label()).cloned())).unwrap_or_default();
+    json!({ "html": html, "title": title_of(&html) })
+}
+
+/// Where saved pages go: with the user's documents.
+fn folder() -> PathBuf {
+    PathBuf::from(home_dir()).join("Documents").join("George")
+}
+
+/// A name for a file from the page's title.
+fn file_name(title: &str) -> String {
+    let bare: String = title.chars().map(|c| if c.is_alphanumeric() || c == ' ' || c == '-' { c } else { ' ' }).collect();
+    let bare = bare.split_whitespace().collect::<Vec<_>>().join(" ");
+    let bare = if bare.is_empty() { "George page".to_string() } else { bare.chars().take(60).collect() };
+    format!("{bare} {}.html", chrono_like_now())
+}
+
+fn chrono_like_now() -> String {
+    // Seconds are enough to keep two saves apart.
+    let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0);
+    let output = crate::sys::command(if cfg!(windows) { "powershell" } else { "date" })
+        .args(if cfg!(windows) { vec!["-NoProfile", "-Command", "Get-Date -Format 'yyyy-MM-dd HH.mm.ss'"] } else { vec!["+%Y-%m-%d %H.%M.%S"] })
+        .output();
+    output.ok().map(|o| String::from_utf8_lossy(&o.stdout).trim().to_string()).filter(|s| !s.is_empty()).unwrap_or_else(|| now.to_string())
+}
+
+/// A whole document, as a browser opens it on its own.
+fn document(html: &str, title: &str) -> String {
+    if html.to_lowercase().contains("<html") {
+        return html.to_string();
+    }
+    let title = title.replace('&', "&amp;").replace('<', "&lt;");
+    format!("<!doctype html>\n<html>\n<head>\n<meta charset=\"utf-8\">\n<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n<title>{title}</title>\n</head>\n<body>\n{html}\n</body>\n</html>\n")
+}
+
+/// Save the page in this window as a file, and show it where it is.
+#[tauri::command]
+pub fn page_save(window: tauri::WebviewWindow) -> Result<String, String> {
+    let html = PAGES.lock().ok().and_then(|p| p.as_ref().and_then(|p| p.get(window.label()).cloned())).ok_or("That page isn't here any more.")?;
+    let title = title_of(&html);
+    std::fs::create_dir_all(folder()).map_err(|e| e.to_string())?;
+    let path = folder().join(file_name(&title));
+    std::fs::write(&path, document(&html, &title)).map_err(|e| e.to_string())?;
+    let _ = crate::ink::os::reveal(&path);
+    crate::note(&format!("page saved: {}", path.display()));
+    Ok(path.display().to_string())
+}
+
+#[tauri::command]
+pub fn page_close(window: tauri::WebviewWindow) {
+    if let Ok(mut pages) = PAGES.lock() {
+        if let Some(pages) = pages.as_mut() {
+            pages.remove(window.label());
+        }
+    }
+    let _ = window.destroy();
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_page_is_called_by_its_title_or_heading() {
+        assert_eq!(title_of("<style>h1{}</style><h1 class=x>Sales <b>2026</b></h1>"), "Sales 2026");
+        assert_eq!(title_of("<title>Summary</title><h1>Other</h1>"), "Summary");
+        assert_eq!(title_of("<p>hi</p>"), "George page");
+        assert!(document("<p>x</p>", "A<b").contains("<title>A&lt;b</title>"));
+        assert!(file_name("Sales: Q1/Q2").starts_with("Sales Q1 Q2 "));
+    }
+}

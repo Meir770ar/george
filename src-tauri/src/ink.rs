@@ -352,7 +352,7 @@ pub async fn cut_reveal(path: String) -> Result<(), String> {
 }
 
 #[cfg(target_os = "macos")]
-mod os {
+pub(crate) mod os {
     use std::path::Path;
     use std::process::Command;
 
@@ -383,7 +383,7 @@ mod os {
 }
 
 #[cfg(windows)]
-mod os {
+pub(crate) mod os {
     use std::path::Path;
 
     pub fn keep(part: [f64; 4], path: &Path) -> Result<(), String> {

@@ -5,6 +5,7 @@ import { App } from "./App";
 import { Bar } from "./components/Bar";
 import { Buddy } from "./components/Buddy";
 import { Ink } from "./components/Ink";
+import { Page } from "./components/Page";
 import { loadChats } from "./store";
 import { WINDOWS } from "./lib/system";
 import "./styles.css";
@@ -17,7 +18,7 @@ if (label !== "main") document.documentElement.classList.add("bar-window");
 
 const draw = () =>
   ReactDOM.createRoot(document.getElementById("root")!).render(
-    <React.StrictMode>{label === "bar" ? <Bar /> : label === "buddy" ? <Buddy /> : label === "ink" ? <Ink /> : <App />}</React.StrictMode>,
+    <React.StrictMode>{label === "bar" ? <Bar /> : label === "buddy" ? <Buddy /> : label === "ink" ? <Ink /> : label.startsWith("page-") ? <Page /> : <App />}</React.StrictMode>,
   );
 // Only the app keeps chats, and it opens with them.
 if (label === "main") void loadChats().finally(draw);

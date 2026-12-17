@@ -2601,3 +2601,13 @@ html.windows .bar {
 .tryit-stages li.on::before { background: var(--accent, #6b8afd); opacity: 1; }
 .tryit-ok { flex-basis: 100%; display: flex; align-items: center; gap: 8px; color: var(--ok, #3fb37f); font-weight: 500; animation: tryit-in .4s ease-out; }
 @keyframes tryit-in { from { opacity: 0; transform: translateY(6px); } }
+
+/* ── A page George wrote, in a window of its own */
+.page-card { position: fixed; inset: 0; display: flex; flex-direction: column; background: #fff; border-radius: 12px; overflow: hidden; border: 1px solid rgba(0, 0, 0, 0.14); }
+.page-bar { flex: none; height: 40px; display: flex; align-items: center; gap: 8px; padding: 0 8px 0 14px; background: #f4f4f5; border-bottom: 1px solid rgba(0, 0, 0, 0.08); color: #1d1d1f; cursor: grab; }
+.page-title { flex: 1; min-width: 0; display: flex; align-items: center; gap: 6px; font-size: 13px; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.page-save { flex: none; height: 26px; padding: 0 12px; border-radius: 7px; border: 0; background: #1d1d1f; color: #fff; font: 500 12.5px system-ui, sans-serif; cursor: pointer; }
+.page-close { flex: none; width: 26px; height: 26px; display: grid; place-items: center; border-radius: 7px; border: 0; background: transparent; color: #555; cursor: pointer; }
+.page-close:hover { background: rgba(0, 0, 0, 0.07); }
+.page-frame { flex: 1; width: 100%; border: 0; background: #fff; }
+.page-grip { position: absolute; right: 0; bottom: 0; width: 16px; height: 16px; cursor: nwse-resize; }

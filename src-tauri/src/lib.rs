@@ -12,6 +12,7 @@ mod guard;
 mod ink;
 mod install;
 mod keys;
+mod page;
 mod live;
 mod local;
 mod phone;
@@ -221,6 +222,9 @@ pub fn run() {
             local::front_context,
             buddy::buddy_enabled,
             ink::ink_shapes,
+            page::page_get,
+            page::page_save,
+            page::page_close,
             ink::ink_button,
             ink::ink_erase,
             ink::cut_read,

@@ -632,6 +632,8 @@ enum Line {
     /// Take back the last few drawings.
     Undo(usize),
     Cut((f64, f64), (f64, f64)),
+    /// A page of HTML and CSS, shown in a window of its own over that part of the screen.
+    Page((f64, f64), (f64, f64), String),
     Confirm { at: Option<(f64, f64)>, what: String },
     Done(String),
     Agent(String),
@@ -689,6 +691,14 @@ fn read_line(line: &str) -> Line {
             _ => unknown(),
         },
         "cut" => corners(rest).map_or_else(unknown, |(a, b)| Line::Cut(a, b)),
+        "page" => {
+            let mut parts = rest.splitn(3, char::is_whitespace);
+            let (a, b, html) = (parts.next().and_then(pair), parts.next().and_then(pair), parts.next().unwrap_or("").trim());
+            match (a, b) {
+                (Some(a), Some(b)) if !html.is_empty() => Line::Page((a.0.min(b.0), a.1.min(b.1)), (a.0.max(b.0), a.1.max(b.1)), html.into()),
+                _ => unknown(),
+            }
+        }
         "note" => lettering("note", rest).unwrap_or_else(unknown),
         "label" => lettering("label", rest).unwrap_or_else(unknown),
         "done" => Line::Done(rest.into()),
@@ -715,10 +725,18 @@ struct Reader {
     announced: Option<(String, String)>,
     /// The last command was in tags, so what's after it isn't words for the user.
     tagged: bool,
+    /// A page whose HTML came on lines of its own after `page X,Y X,Y`: its corners
+    /// and what's come so far, until a line `end page` or the end of the reply.
+    page: Option<((f64, f64), (f64, f64), String)>,
+}
+
+/// `page X1,Y1 X2,Y2` with nothing after it: the HTML follows on lines of its own.
+fn page_begins(line: &str) -> Option<((f64, f64), (f64, f64))> {
+    corners(line.trim().strip_prefix("page ")?)
 }
 
 const COMMANDS: &[&str] = &[
-    "open", "tab", "click", "double", "right", "long", "move", "drag", "scroll", "text", "key", "wait", "confirm", "erase", "clear", "cut", "note", "done", "agent",
+    "open", "tab", "click", "double", "right", "long", "move", "drag", "scroll", "text", "key", "wait", "confirm", "erase", "clear", "cut", "page", "note", "done", "agent",
 ];
 /// Those that also begin an ordinary sentence: "Right, the menu is open."
 const ALSO_WORDS: &[&str] = &["tab", "right", "long", "wait", "clear", "note", "box", "circle", "line", "marker", "pen", "arrow", "label", "path", "poly"];
@@ -731,6 +749,20 @@ impl Reader {
 
     fn hear(&mut self, line: &str) -> Vec<Heard> {
         self.tagged = false;
+        if let Some((_, _, html)) = &mut self.page {
+            if !matches!(line.trim(), "end page" | "end" | "</page>" | "/page") {
+                html.push_str(line);
+                html.push('\n');
+                return Vec::new();
+            }
+            return self.page_done();
+        }
+        if self.call.is_none() {
+            if let Some((a, b)) = page_begins(line) {
+                self.page = Some((a, b, String::new()));
+                return Vec::new();
+            }
+        }
         if let Some(call) = &mut self.call {
             call.push('\n');
             call.push_str(line);
@@ -775,8 +807,19 @@ impl Reader {
         }
     }
 
+    /// The page that came on lines of its own is whole.
+    fn page_done(&mut self) -> Vec<Heard> {
+        match self.page.take() {
+            Some((a, b, html)) if !html.trim().is_empty() => self.go("page", Line::Page(a, b, html.trim().to_string())),
+            _ => Vec::new(),
+        }
+    }
+
     /// The reply is over.
     fn end(&mut self) -> Vec<Heard> {
+        if self.page.is_some() {
+            return self.page_done();
+        }
         if let Some(call) = &self.call {
             // Cut short in the middle of its words, it isn't what was meant.
             if call.contains("<parameter") && call.matches("<parameter").count() == call.matches("</parameter>").count() {
@@ -915,6 +958,7 @@ fn step_name(line: &Line) -> &'static str {
         Line::Draw { .. } => "Draw",
         Line::Erase | Line::Undo(_) => "Erase",
         Line::Cut(..) => "Cut",
+        Line::Page(..) => "Page",
         Line::Confirm { .. } => "Confirm",
         _ => "Step",
     }
@@ -1067,6 +1111,12 @@ fn carry_out(app: &AppHandle, line: &Line, picture: &Picture) -> Result<String, 
             let kept = ink::cut(app, spot(from.0, from.1)?, spot(to.0, to.1)?)?;
             Ok(kept.display().to_string())
         }
+        Line::Page(from, to, html) => {
+            // A page may stand partly off the picture; it's put where it can be seen.
+            let place = |x: f64, y: f64| spot(x.clamp(0.0, picture.size.0), y.clamp(0.0, picture.size.1));
+            let (a, b) = (place(from.0, from.1)?, place(to.0, to.1)?);
+            crate::page::show(app, [a.0, a.1, b.0 - a.0, b.1 - a.1], html)
+        }
         Line::Wait(ms) => {
             std::thread::sleep(Duration::from_millis(*ms));
             Ok(format!("{ms} ms"))
@@ -1142,7 +1192,7 @@ fn carry_out_on_phone(link: &phone::Link, line: &Line, picture: &Picture) -> Res
             std::thread::sleep(Duration::from_millis(*ms));
             Ok(format!("{ms} ms"))
         }
-        Line::Tab(_) | Line::Move(..) | Line::Draw { .. } | Line::Erase | Line::Undo(_) | Line::Cut(..) => Err("there's no such command on the phone".into()),
+        Line::Tab(_) | Line::Move(..) | Line::Draw { .. } | Line::Erase | Line::Undo(_) | Line::Cut(..) | Line::Page(..) => Err("there's no such command on the phone".into()),
         Line::Unknown(text) => Err(format!("not a command: {text}")),
         Line::Done(_) | Line::Agent(_) => Ok(String::new()),
     }
@@ -1292,7 +1342,7 @@ impl Run<'_> {
                         Heard::Do(command) => {
                             commands += 1;
                             // Showing something takes nothing from the user's hands.
-                            let shows = matches!(command, Line::Draw { .. } | Line::Erase | Line::Undo(_) | Line::Cut(..));
+                            let shows = matches!(command, Line::Draw { .. } | Line::Erase | Line::Undo(_) | Line::Cut(..) | Line::Page(..));
                             if !shows && self.screen.touched_since(began) {
                                 self.news.push("The user took over for a moment, so the rest wasn't done".into());
                                 skipping = true;
@@ -1361,6 +1411,7 @@ impl Run<'_> {
         }
         self.news.push(match &outcome {
             Ok(_) if matches!(line, Line::Cut(..)) => "cut: done. The user has the picture in the chat and on the clipboard".to_string(),
+            Ok(title) if matches!(line, Line::Page(..)) => format!("page \"{title}\": shown in a window of its own, which the user can move, close or save"),
             Ok(done) => format!("{} {done}: done", name.to_lowercase()),
             Err(e) => format!("{} failed: {e}. Anything after it was skipped", name.to_lowercase()),
         });
@@ -1683,6 +1734,16 @@ mod tests {
             }
         }
         println!("SHAPES {}", json!({ "shapes": shapes, "quiet": false }));
+    }
+
+    #[test]
+    fn a_page_comes_on_one_line_or_on_many() {
+        let page = |a, b, html: &str| Heard::Do(Line::Page(a, b, html.into()));
+        assert_eq!(heard("page 900,100 100,600 <style>td{color:red}</style><table><tr><td>1</td></tr></table>\ndone Here it is."),
+            vec![page((100.0, 100.0), (900.0, 600.0), "<style>td{color:red}</style><table><tr><td>1</td></tr></table>"), Heard::Do(Line::Done("Here it is.".into()))]);
+        assert_eq!(heard("page 10,10 500,400\n<h1>Sales</h1>\n<p>Up</p>\nend page\ndone Shown."),
+            vec![page((10.0, 10.0), (500.0, 400.0), "<h1>Sales</h1>\n<p>Up</p>"), Heard::Do(Line::Done("Shown.".into()))]);
+        assert_eq!(heard("page 10,10 500,400\n<h1>Cut short</h1>"), vec![page((10.0, 10.0), (500.0, 400.0), "<h1>Cut short</h1>")]);
     }
 
     /// A whole reply, as the lines that would be carried out and where it would stop.
