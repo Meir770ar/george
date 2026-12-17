@@ -143,14 +143,18 @@ fn open(app: &AppHandle, [x, y, w, h]: [f64; 4], html: &str, title: &str) -> Res
             .accept_first_mouse(true)
             .visible(false)
             .build()
+            .map_err(|e| e.to_string())
             .and_then(|window| {
+                // A panel, like the drawings: showing it or pressing in it doesn't bring
+                // George's own window in front of what the user was doing.
+                crate::bar::make_panel(&window)?;
                 #[cfg(windows)]
                 let placed = window.set_position(tauri::PhysicalPosition::new(x, y - 40.0)).and_then(|()| window.set_size(tauri::PhysicalSize::new(w, h)));
                 #[cfg(not(windows))]
                 let placed = window.set_position(tauri::LogicalPosition::new(x, y - 40.0)).and_then(|()| window.set_size(tauri::LogicalSize::new(w, h)));
-                placed.and_then(|()| window.show())
+                placed.and_then(|()| window.show()).map_err(|e| e.to_string())
             });
-        let _ = tell.send(built.map(|_| ()).map_err(|e| e.to_string()));
+        let _ = tell.send(built);
     })
     .map_err(|e| e.to_string())?;
     told.recv_timeout(Duration::from_secs(5)).map_err(|_| "couldn't open a window for the page".to_string())??;
