@@ -2586,3 +2586,18 @@ html.windows .bar {
   font-size: 13px;
   color: var(--text-3);
 }
+
+/* ── Onboarding: try it */
+.tryit { display: flex; flex-direction: column; gap: 18px; }
+.tryit-how { display: flex; flex-direction: column; gap: 10px; padding: 18px 20px; border-radius: 14px; background: var(--surface-2, rgba(127,127,127,.08)); }
+.tryit-way { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; }
+.tryit-said { font-size: 17px; font-weight: 500; }
+.tryit-live { display: flex; align-items: center; gap: 22px; flex-wrap: wrap; padding: 18px 20px; border-radius: 14px; border: 1px solid var(--border, rgba(127,127,127,.2)); transition: border-color .3s; }
+.tryit-live.done { border-color: var(--ok, #3fb37f); }
+.tryit-stages { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; flex: 1; min-width: 220px; }
+.tryit-stages li { opacity: .38; transition: opacity .3s; padding-left: 22px; position: relative; }
+.tryit-stages li::before { content: ""; position: absolute; left: 4px; top: .55em; width: 8px; height: 8px; border-radius: 50%; background: currentColor; opacity: .5; }
+.tryit-stages li.on { opacity: 1; }
+.tryit-stages li.on::before { background: var(--accent, #6b8afd); opacity: 1; }
+.tryit-ok { flex-basis: 100%; display: flex; align-items: center; gap: 8px; color: var(--ok, #3fb37f); font-weight: 500; animation: tryit-in .4s ease-out; }
+@keyframes tryit-in { from { opacity: 0; transform: translateY(6px); } }

@@ -16,6 +16,7 @@ import java.util.Locale
 
 /** Says answers: the Mac's recording if there is one, otherwise with the phone's own voice. */
 class Voice(private val context: Context, private val changed: () -> Unit) {
+
     private val main = Handler(Looper.getMainLooper())
     private val looks = AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_ASSISTANT).setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build()
     private val audio = context.getSystemService(AudioManager::class.java)
@@ -64,6 +65,11 @@ class Voice(private val context: Context, private val changed: () -> Unit) {
 
     fun stop() {
         main.post { hush() }
+    }
+
+    /** Softer, while someone may be talking over him. The phone's own voice can't be made softer mid-sentence, so it's left be. */
+    fun duck(on: Boolean) {
+        main.post { player?.setVolume(if (on) DUCKED else 1f, if (on) DUCKED else 1f) }
     }
 
     private fun hush() {
@@ -171,6 +177,8 @@ class Voice(private val context: Context, private val changed: () -> Unit) {
 
     private companion object {
         const val GOOGLE = "com.google.android.tts"
+        /** How loud he is while someone may be talking over him. */
+        const val DUCKED = 0.18f
     }
 
     /** The engine takes a few thousand letters at a time. */

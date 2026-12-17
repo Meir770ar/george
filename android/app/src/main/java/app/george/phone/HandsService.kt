@@ -2,7 +2,6 @@ package app.george.phone
 
 import android.accessibilityservice.AccessibilityService
 import android.accessibilityservice.AccessibilityServiceInfo
-import android.app.LocaleManager
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
@@ -10,7 +9,6 @@ import android.content.IntentFilter
 import android.content.res.Configuration
 import android.os.Build
 import android.os.Handler
-import android.os.LocaleList
 import android.os.SystemClock
 import android.view.accessibility.AccessibilityEvent
 import java.util.concurrent.ConcurrentHashMap
@@ -23,12 +21,10 @@ class HandsService : AccessibilityService() {
     var overlay: Overlay? = null
         private set
 
-    /** A language chosen for George alone reaches his screens by itself, but not his services. */
-    override fun attachBaseContext(base: Context) {
-        val chosen = if (Build.VERSION.SDK_INT >= 33) base.getSystemService(LocaleManager::class.java).applicationLocales else LocaleList.getEmptyLocaleList()
-        // Only the language: day and night, and the size of letters, go on changing with the phone's.
-        super.attachBaseContext(if (chosen.isEmpty) base else base.createConfigurationContext(Configuration().apply { setLocales(chosen) }))
-    }
+    private val words = Lang.Words { baseContext }
+
+    /** George's own words in the language chosen, also when it's chosen while this is running. */
+    override fun getResources(): android.content.res.Resources = words.resources(super.getResources())
 
     private val screenChanges = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
@@ -56,6 +52,7 @@ class HandsService : AccessibilityService() {
         )
         george.device.service = this
         overlay = Overlay(this).also(george::watch)
+        george.overlayRebuild = { overlay?.rebuild() }
         // Whoever waits for this to be switched on.
         george.changed()
         if (KeyStorePairing(this).load() != null) LinkService.start(this)
@@ -94,6 +91,7 @@ class HandsService : AccessibilityService() {
         val up = overlay ?: return
         overlay = null
         george.unwatch(up)
+        george.overlayRebuild = null
         up.remove()
         if (george.device.service === this) george.device.service = null
         george.assistant.stop()

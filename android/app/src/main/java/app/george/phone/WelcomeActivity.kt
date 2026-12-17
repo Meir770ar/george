@@ -74,6 +74,8 @@ class WelcomeActivity : Activity(), GeorgeApp.Watcher {
     /** Whether he's to be called by name was settled, one way or the other. */
     private var offered = false
 
+    override fun attachBaseContext(base: android.content.Context) = super.attachBaseContext(Lang.wrap(base))
+
     override fun onCreate(state: Bundle?) {
         super.onCreate(state)
         stage = FrameLayout(this)
@@ -463,7 +465,13 @@ class WelcomeActivity : Activity(), GeorgeApp.Watcher {
         return screen(
             Alone(this, 190f),
             listOf(heading(title, big = true), saying(getString(R.string.hello_text)).apply { layoutParams = ui.wide(12) }),
-            listOf(ui.main(getString(R.string.start)) { go(Step.CONNECT) }),
+            listOf(
+                ui.main(getString(R.string.start)) { go(Step.CONNECT) },
+                // The other language, named in itself, for whoever can't read this one.
+                ui.quiet(if (Lang.now(this) == Lang.HEBREW) "English" else "עברית") {
+                    Lang.choose(this, if (Lang.now(this) == Lang.HEBREW) Lang.ENGLISH else Lang.HEBREW)
+                }.apply { contentDescription = getString(R.string.language) },
+            ),
             title, canGoBack = false,
         )
     }

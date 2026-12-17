@@ -115,7 +115,7 @@ class PillLine(private val ui: Ui, level: () -> Float, closed: () -> Unit) : Lin
         super.onMeasure(width, height)
     }
 
-    fun say(text: String, look: Dot.Look, lines: Int = 1, flows: Boolean = false, button: String? = null, pressed: () -> Unit = {}) {
+    fun say(text: String, look: Dot.Look, lines: Int = 1, flows: Boolean = false, button: String? = null, calm: Boolean = false, pressed: () -> Unit = {}) {
         dot.look = look
         this.pressed = pressed
         act.text = button.orEmpty()
@@ -131,7 +131,8 @@ class PillLine(private val ui: Ui, level: () -> Float, closed: () -> Unit) : Lin
         if (fresh) {
             byHand = false
             words.scrollTo(0, 0)
-            if (movingAllowed()) {
+            // One step after another: the words are only swapped, without coming in again.
+            if (movingAllowed() && !calm) {
                 words.alpha = 0f
                 words.translationY = ui.dp(3).toFloat()
                 words.animate().alpha(1f).translationY(0f).setDuration(260).start()

@@ -57,6 +57,8 @@ class Assistant(
     /** After a stop: whatever was still on its way isn't for showing or saying. */
     @Volatile
     private var hushed = false
+    /** The requests made since the last stop. An answer to any other was on its way before it. */
+    private val asked: MutableSet<String> = java.util.Collections.synchronizedSet(LinkedHashSet())
 
     val client: PhoneClient = PhoneClient(store, policy, loop, object : PhoneClient.Listener {
         override fun connection(state: Connection) {
@@ -89,6 +91,7 @@ class Assistant(
     private fun accept(id: String) {
         gate.allowed(id)
         current = id
+        asked += id
         hushed = false
         face.phase(Phase.THINKING, "")
     }
@@ -112,6 +115,7 @@ class Assistant(
         // Open before it's sent: the first command can be back within milliseconds.
         if (target == Target.PHONE) gate.requested(id) else gate.requestedElsewhere()
         current = id
+        asked += id
         hushed = false
         if (!client.send(message)) {
             gate.stop()
@@ -126,6 +130,7 @@ class Assistant(
     fun stop() {
         gate.stop()
         hushed = true
+        asked.clear()
         confirmations.cancel()
         guests.stop()
         settle()
@@ -198,6 +203,8 @@ class Assistant(
                 val id = message.optString("id")
                 // What was asked for at the Mac is answered there.
                 if (id.isNotEmpty() && id == guests.current) return done(id)
+                // Asked before a stop, and answered only now that something else has been asked.
+                if (id.isNotEmpty() && id !in asked) return
                 if (current.isEmpty() || id.isEmpty() || id == current) settle() else gate.answered(id)
                 face.answer(id, message.optString("text"), message.optString("wav").takeIf { it.isNotEmpty() }?.let(Proof::decode))
             }

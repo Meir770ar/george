@@ -6,7 +6,7 @@ import { installedHarnesses, makeId, useStore } from "../store";
 import { messageText, onPhone, sendMessage, stopTurn, titleFrom } from "./chat";
 import { saysNo, saysYes } from "./confirm";
 import { cannotListen, judge } from "./hands";
-import { isEchoOf, speakable, transcribeNow } from "./voice";
+import { besides, isEchoOf, speakable, transcribeNow } from "./voice";
 
 /** A phone paired with this Mac: see `phone.rs` and PHONE.md. */
 export interface Phone {
@@ -66,8 +66,11 @@ const givenToSay = new Map<string, string>();
 async function overheard({ device, id, wav, awake, speaking, asking }: Overheard): Promise<void> {
   const tell = (made: object) => invoke("phone_tell", { device, message: { t: "made", id, ...made } }).catch(() => {});
   if (cannotListen()) return void tell({ as: "cannot" });
-  const said = await transcribeNow(wav).then((s) => s.trim(), () => "");
-  if (!said || (speaking && isEchoOf(said, givenToSay.get(device) ?? ""))) return void tell({ as: "nothing" });
+  const heard = await transcribeNow(wav).then((s) => s.trim(), () => "");
+  // Talked over: what George himself was saying comes in too, and is left out.
+  const his = speaking ? (givenToSay.get(device) ?? "") : "";
+  const said = his && isEchoOf(heard, his) ? besides(heard, his) : heard;
+  if (said.split(/\s+/).filter(Boolean).length < (his ? 2 : 1)) return void tell({ as: "nothing" });
   if (asking && awake) return void tell({ as: saysNo(said) ? "no" : saysYes(said) ? "yes" : "nothing" });
   void tell(judge(said, awake));
 }

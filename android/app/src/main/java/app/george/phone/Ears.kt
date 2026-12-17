@@ -71,6 +71,7 @@ class Ears(private val app: GeorgeApp) : GeorgeApp.Watcher {
 
         override fun stop() = app.assistant.stop()
         override fun hush() = app.voice.stop()
+        override fun duck(on: Boolean) = app.voice.duck(on)
         override fun busy() = app.phase != Phase.IDLE
         override fun speaking() = app.voice.speaking
         override fun asking(): Question? = app.question

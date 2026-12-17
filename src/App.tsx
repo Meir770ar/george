@@ -17,6 +17,7 @@ import { flash, matchLocal, tryLocal } from "./lib/local";
 import { followRecording, recordingCommand, refreshRoutines, stopRecording, tryRecording, useRecording } from "./lib/recording";
 import { endConversation, listenHandsFree } from "./lib/hands";
 import { noteSound } from "./lib/timing";
+import { heardInTrial, useTrial } from "./lib/trial";
 import { currentSpeech, listenForPartials, spokenContext, spokenFrom } from "./lib/voice";
 
 /** The sound that says "heard you", the moment the key is let go. */
@@ -112,6 +113,7 @@ function continuation(heard: string): string | null {
  *  only what's new goes. */
 async function heardRequest(heard: string): Promise<void> {
   if (answering !== null) return answerAloud(answering, heard);
+  heardInTrial(heard);
   const given = handedOver.length > 0;
   const rest = given ? continuation(heard) : heard;
   handedOver = [];
@@ -153,6 +155,8 @@ const TAP_MS = 350;
 
 export function App() {
   const onboarded = useStore((s) => s.settings.onboarded);
+  // Trying it out at the end of setting up counts as set up, for talking.
+  const trial = useTrial((t) => t.on);
   const talkKey = useStore((s) => s.settings.talkKey);
 
   useEffect(() => {
@@ -165,8 +169,8 @@ export function App() {
 
   // The global shortcut only makes sense once George is set up.
   useEffect(() => {
-    void invoke("set_talk_shortcut", { keys: onboarded ? talkKey : "" }).catch(() => {});
-  }, [onboarded, talkKey]);
+    void invoke("set_talk_shortcut", { keys: onboarded || trial ? talkKey : "" }).catch(() => {});
+  }, [onboarded, trial, talkKey]);
 
   // Newer versions are looked for a little after opening, and a few times a day.
   const updates = useStore((s) => s.settings.updates && s.settings.onboarded);
@@ -191,7 +195,7 @@ export function App() {
   useEffect(() => {
     let downAt = 0;
     const off = listen<boolean>("talk:key", async ({ payload: down }) => {
-      if (!useStore.getState().settings.onboarded) return;
+      if (!useStore.getState().settings.onboarded && !useTrial.getState().on) return;
       if (down) {
         if (downAt) return; // key repeat
         downAt = Date.now();
@@ -218,7 +222,7 @@ export function App() {
   }, []);
 
   // Or no key at all: "Hey George", and then just talk.
-  const handsFree = useStore((s) => s.settings.handsFree && s.settings.onboarded && s.settings.stt === "local");
+  const handsFree = useStore((s) => s.settings.handsFree && (s.settings.onboarded || trial) && s.settings.stt === "local");
   const sttModel = useStore((s) => s.settings.sttModel);
   const canHear = useStore((s) => !!s.machine?.whisper_server && s.machine.models.some((m) => m.id === s.settings.sttModel && m.downloaded));
   useEffect(() => {
@@ -308,11 +312,12 @@ export function App() {
   const live = useStore(usesLive);
   const harness = useStore((s) => s.settings.harness);
   const model = useStore((s) => s.settings.models[s.settings.harness] ?? "");
+  const effort = useStore((s) => s.settings.efforts?.[s.settings.harness] ?? "");
   useEffect(() => {
     if (!live) return;
-    void invoke("live_warm", { engine: harness, model }).catch((e) => invoke("log_line", { line: `live: ${e}` }));
+    void invoke("live_warm", { engine: harness, model, effort }).catch((e) => invoke("log_line", { line: `live: ${e}` }));
     return () => void invoke("live_rest").catch(() => {});
-  }, [live, harness, model]);
+  }, [live, harness, model, effort]);
 
   // While an agent works, the user's own mouse comes first, and Escape twice stops it.
   // Only for work that reaches other apps: noticing the mouse takes a permission, and

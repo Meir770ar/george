@@ -276,6 +276,19 @@ function echoes(heard: string, said: string[]): boolean {
 }
 export const isEchoOf = (heard: string, said: string) => echoes(heard, plainWords(said));
 
+/** What was heard without the words George was saying at the time, in the order heard. Over
+ *  a phone's loudspeaker the two come in together. */
+export function besides(heard: string, said: string): string {
+  const his = new Set(plainWords(said));
+  return heard
+    .split(/\s+/)
+    .filter((word) => {
+      const plain = plainWords(word);
+      return plain.length > 0 && !plain.every((w) => his.has(w));
+    })
+    .join(" ");
+}
+
 /** Say what's waiting, one line after another. */
 async function sayLines(): Promise<void> {
   if (saying) return;

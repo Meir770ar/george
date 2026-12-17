@@ -81,6 +81,7 @@ class TalkTest {
             speaking = false
         }
 
+        override fun duck(on: Boolean) { did += if (on) "duck" else "unduck" }
         override fun busy() = busy
         override fun speaking() = speaking
         override fun asking() = question
@@ -120,6 +121,24 @@ class TalkTest {
         say("request", " call Dana ")
         assertTrue(sent.last().getBoolean("awake"))
         assertEquals(listOf("awake", "request call Dana"), did)
+    }
+
+    @Test
+    fun `talked over, he lowers his voice at once and stops only when it was for him`() {
+        wakeUp()
+        speaking = true
+        // Somebody in the room, or his own voice coming back: softer until it's known.
+        say("nothing")
+        assertEquals(listOf("duck", "unduck"), did)
+        did.clear()
+        say("request", "read me Dana's")
+        assertEquals(listOf("duck", "hush", "request read me Dana's"), did)
+        // Asleep, nobody is talking to him yet: he isn't made quieter.
+        talk.reset()
+        did.clear()
+        speaking = true
+        start()
+        assertEquals(listOf<String>(), did)
     }
 
     @Test
@@ -186,9 +205,10 @@ class TalkTest {
         assertTrue("it may be himself", sent.last().getBoolean("speaking"))
         end()
         made("nothing")
-        assertEquals("so he goes on", emptyList<String>(), did)
+        assertEquals("softer for a moment, and then he goes on", listOf("duck", "unduck"), did)
+        did.clear()
         say("request", "no, tomorrow")
-        assertEquals(listOf("hush", "request no, tomorrow"), did)
+        assertEquals(listOf("duck", "hush", "request no, tomorrow"), did)
         assertFalse(speaking)
         speaking = true
         start()
