@@ -134,6 +134,92 @@ function Installer({ tool, label, onDone }: { tool: "whisper" | "agent-desktop";
 
 /* ── Which agent answers ─────────────────────────────────────────────── */
 
+type KeptKey = { set: boolean; ending: string };
+
+/** Whose key each agent takes. OpenCode takes all of them. */
+const KEY_COMPANY: Record<string, string> = { claude: "Anthropic", codex: "OpenAI", grok: "xAI", gemini: "Google" };
+
+/** An API key of the user's own for an agent, instead of its sign-in. George keeps it on
+ *  this computer and never shows it again: only how it ends. */
+function ApiKey({ harness, company, bare }: { harness: HarnessId; company: string; bare?: boolean }) {
+  const [kept, setKept] = useState<KeptKey | null>(null);
+  const [typed, setTyped] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [said, setSaid] = useState<{ ok: boolean; text: string } | null>(null);
+  useEffect(() => void invoke<KeptKey>("key_status", { harness }).then(setKept, () => setKept(null)), [harness]);
+
+  const check = () =>
+    invoke("key_check", { harness }).then(
+      () => setSaid({ ok: true, text: `${company} accepts this key.` }),
+      (e) => setSaid({ ok: false, text: String(e) }),
+    );
+  const run = (work: () => Promise<unknown>) => {
+    setBusy(true);
+    setSaid(null);
+    void work()
+      .catch((e) => setSaid({ ok: false, text: String(e) }))
+      .finally(() => setBusy(false));
+  };
+  const save = () =>
+    run(async () => {
+      setKept(await invoke<KeptKey>("key_set", { harness, key: typed }));
+      setTyped("");
+      // Which models there are, and who counts as signed in, may have changed with it.
+      void refreshMachine();
+      await check();
+    });
+  const remove = () =>
+    run(async () => {
+      setKept(await invoke<KeptKey>("key_set", { harness, key: "" }));
+      void refreshMachine();
+    });
+
+  if (!kept) return null;
+  return (
+    <div className="api-key">
+      {kept.set ? (
+        <div className="api-key-line">
+          <span className="hint">
+            {bare ? `${company}: your API key ending in ${kept.ending}.` : `Using your ${company} API key ending in ${kept.ending}, instead of its sign-in.`}
+          </span>
+          <button className="btn small" disabled={busy} onClick={() => run(check)}>
+            Check
+          </button>
+          <button className="btn small" disabled={busy} onClick={remove}>
+            Remove
+          </button>
+        </div>
+      ) : (
+        <>
+          {!bare && <div className="hint">Or use an API key from {company}. What George does is then billed to that key.</div>}
+          <form
+            className="api-key-line"
+            onSubmit={(e) => {
+              e.preventDefault();
+              if (typed.trim()) save();
+            }}
+          >
+            <input
+              className="field"
+              type="password"
+              placeholder={`${company} API key`}
+              aria-label={`${company} API key`}
+              spellCheck={false}
+              autoComplete="off"
+              value={typed}
+              onChange={(e) => setTyped(e.target.value)}
+            />
+            <button className="btn small" type="submit" disabled={busy || !typed.trim()}>
+              {busy ? <span className="spinner" /> : null} Save
+            </button>
+          </form>
+        </>
+      )}
+      {said && <div className={said.ok ? "ok-line" : "field-error"}>{said.text}</div>}
+    </div>
+  );
+}
+
 export function HarnessPanel() {
   const machine = useStore((s) => s.machine);
   const settings = useStore((s) => s.settings);
@@ -172,6 +258,15 @@ export function HarnessPanel() {
               <>
                 <div className="hint">Install it from Terminal, sign in, then check again:</div>
                 <CopyLine text={h.install} />
+              </>
+            )}
+            {h.installed && h.id in KEY_COMPANY && <ApiKey harness={h.id as HarnessId} company={KEY_COMPANY[h.id]} />}
+            {h.installed && h.id === "opencode" && (
+              <>
+                <div className="hint">OpenCode can use an API key from any of these. A key saved here is the same one that company's own agent uses.</div>
+                {Object.entries(KEY_COMPANY).map(([id, company]) => (
+                  <ApiKey key={id} harness={id as HarnessId} company={company} bare />
+                ))}
               </>
             )}
           </Choice>

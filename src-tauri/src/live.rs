@@ -232,6 +232,7 @@ impl Session {
         let mut cmd = match engine {
             Engine::Codex => {
                 let mut cmd = sys::command(find_tool("codex").ok_or("Codex isn't installed.")?);
+                crate::keys::give(&mut cmd, "codex");
                 cmd.args(["-c", "mcp_servers={}", "app-server"]);
                 cmd
             }
@@ -239,6 +240,7 @@ impl Session {
             // out, so it gets no tools, and none of the user's settings or servers.
             Engine::Claude => {
                 let mut cmd = sys::command(find_tool("claude").ok_or("Claude Code isn't installed.")?);
+                crate::keys::give(&mut cmd, "claude");
                 cmd.args(["-p", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose", "--include-partial-messages"])
                     // Always low: between one picture and the next there's no time to ponder.
                     .args(["--effort", "low", "--system-prompt", instructions])

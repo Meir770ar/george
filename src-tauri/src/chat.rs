@@ -193,6 +193,10 @@ pub(crate) fn explain(harness: &str, error: &str) -> String {
     let any = |words: &[&str]| words.iter().any(|w| said.contains(w));
     let who = about(harness);
     let (name, command) = (who.name, who.sign_in);
+    // Before the sign-in below: with a key of the user's own, signing in isn't the cure.
+    if harness == "claude" && any(&["invalid api key", "invalid x-api-key", "credit balance is too low"]) {
+        return format!("Anthropic didn't take the API key George has. Change or remove it in Settings, Assistant. ({})", error.trim());
+    }
     if any(&["not logged in", "/login", "no_credential", "not authenticated", "authentication required", "auth_required", "unauthorized", "401", "token has expired", "token expired", "refresh token", "log in again", "sign in again"]) {
         return format!("{name} isn't signed in on this Mac. Open Terminal, run `{command}` and sign in. Then send the message again.");
     }
@@ -210,6 +214,8 @@ pub(crate) fn explain(harness: &str, error: &str) -> String {
 fn start_claude(turn: &Turn) -> Result<(Child, ChildStdin, BufReader<ChildStdout>, String), String> {
     let binary = find_tool("claude").ok_or_else(|| "Claude Code isn't installed.".to_string())?;
     let mut cmd = sys::command(binary);
+    // The user's own API key, if they gave George one: used instead of its sign-in.
+    crate::keys::give(&mut cmd, "claude");
     cmd.args(["-p", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose", "--include-partial-messages", "--replay-user-messages"]);
     if let Some(session) = turn.session.as_deref().filter(|s| !s.is_empty()) {
         cmd.args(["--resume", session]);
@@ -320,6 +326,7 @@ fn start_acp(cli: Cli, turn: &Turn) -> Result<(Child, ChildStdin, BufReader<Chil
 fn start_codex(turn: &Turn) -> Result<(Child, ChildStdin, BufReader<ChildStdout>, String), String> {
     let binary = find_tool("codex").ok_or_else(|| "Codex isn't installed.".to_string())?;
     let mut cmd = sys::command(binary);
+    crate::keys::give(&mut cmd, "codex");
     cmd.arg("app-server");
     let (mut child, mut stdin, mut stdout) = spawn(cmd, turn)?;
     let opened_in_time = give_up_on_hanging(&child);
@@ -1020,6 +1027,7 @@ mod tests {
         assert!(explain("codex", "unexpected status 401 Unauthorized").contains("codex login"));
         assert!(explain("claude", "error: unknown option '--replay-user-messages'").contains("claude update"));
         assert_eq!(explain("claude", "You've hit your limit"), "You've hit your limit");
+        assert!(explain("claude", "Invalid API key · Fix external API key").contains("Settings, Assistant"));
     }
 
     #[test]

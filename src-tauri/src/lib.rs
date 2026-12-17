@@ -11,6 +11,7 @@ mod ear;
 mod guard;
 mod ink;
 mod install;
+mod keys;
 mod live;
 mod local;
 mod phone;
@@ -294,6 +295,9 @@ pub fn run() {
             whisper::whisper_cancel_download,
             whisper::whisper_delete_model,
             install::install_tool,
+            keys::key_status,
+            keys::key_set,
+            keys::key_check,
             install::permissions,
             install::permission_ask,
             whisper::whisper_start,
