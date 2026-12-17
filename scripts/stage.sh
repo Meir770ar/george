@@ -20,4 +20,6 @@ mkdir -p "$update"
 rm -rf "$update/.incoming.app" "$update/George.app" "$update/update.json"
 ditto "$built" "$update/.incoming.app"
 mv "$update/.incoming.app" "$update/George.app"
+# Copies made on the way aren't George to the Mac: only the one in Applications is.
+for copy in "$built" "$update/George.app"; do /System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister -u "$copy" 2>/dev/null || true; done
 echo "Ready: George will offer the restart."

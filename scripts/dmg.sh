@@ -22,6 +22,8 @@ keys="$HOME/.george-release"
 [ "$(lipo -archs "$built/Contents/MacOS/george")" = "x86_64 arm64" ] || { echo "The app isn't for both kinds of Mac."; exit 1 }
 work=$(mktemp -d)
 ditto "$built" "$work/George.app"
+# Copies made on the way aren't George to the Mac: only the one in Applications is.
+unlist() { for copy in "$built" "$work/George.app"; do /System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister -u "$copy" 2>/dev/null || true; done }
 sign=(codesign --force --deep -i app.george.desktop --entitlements src-tauri/entitlements.plist)
 if [ -f "$keys/george.keychain-db" ]; then
   keychain="$keys/george.keychain-db"
@@ -43,3 +45,4 @@ tar -czf "installers/George-$version-Mac.tar.gz" -C "$work" George.app
 ln -s /Applications "$work/Applications"
 hdiutil create -quiet -ov -volname "George $version" -srcfolder "$work" -format UDZO "$image"
 echo "Ready: $image"
+unlist
