@@ -2611,3 +2611,12 @@ html.windows .bar {
 .page-close:hover { background: rgba(0, 0, 0, 0.07); }
 .page-frame { flex: 1; width: 100%; border: 0; background: #fff; }
 .page-grip { position: absolute; right: 0; bottom: 0; width: 16px; height: 16px; cursor: nwse-resize; }
+.page-building { display: flex; align-items: center; gap: 8px; color: #555; }
+.page-dots::after { content: ""; animation: page-dots 1.2s steps(4) infinite; }
+@keyframes page-dots { 0% { content: ""; } 25% { content: "."; } 50% { content: ".."; } 75% { content: "..."; } }
+.page-save:disabled { opacity: 0.35; cursor: default; }
+.page-progress { flex: none; height: 2px; background: linear-gradient(90deg, transparent, #6b8afd, transparent); background-size: 40% 100%; background-repeat: no-repeat; animation: page-progress 1.1s ease-in-out infinite; }
+@keyframes page-progress { from { background-position: -40% 0; } to { background-position: 140% 0; } }
+.page-skeleton { flex: 1; display: flex; flex-direction: column; gap: 14px; padding: 24px 20px; }
+.page-skeleton i { display: block; height: 12px; border-radius: 6px; background: linear-gradient(90deg, #eee 25%, #f7f7f7 50%, #eee 75%); background-size: 200% 100%; animation: page-shimmer 1.3s linear infinite; }
+@keyframes page-shimmer { from { background-position: 200% 0; } to { background-position: -200% 0; } }

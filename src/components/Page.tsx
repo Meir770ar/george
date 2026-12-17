@@ -1,6 +1,8 @@
 import { useEffect, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { getCurrentWindow } from "@tauri-apps/api/window";
+import { listen } from "@tauri-apps/api/event";
+import { George } from "./George";
 import { IconCheck, IconX } from "./icons";
 
 /** What every page starts from, so a bare table still reads well. */
@@ -12,10 +14,16 @@ table{border-collapse:collapse}th,td{padding:6px 10px;text-align:start}img,svg{m
 /** A page George wrote, in a window of its own: move it by its bar, save it, close it.
  *  Scripts don't run in it. */
 export function Page() {
-  const [page, setPage] = useState<{ html: string; title: string } | null>(null);
+  const [page, setPage] = useState<{ html: string; title: string; done: boolean } | null>(null);
   const [saved, setSaved] = useState("");
   const [problem, setProblem] = useState("");
-  useEffect(() => void invoke<{ html: string; title: string }>("page_get").then(setPage), []);
+  useEffect(() => {
+    // While George is still writing it, more comes as it's written.
+    const off = listen<{ html: string; title: string; done: boolean }>("page:html", ({ payload }) => setPage(payload));
+    void invoke<{ html: string; title: string; done: boolean }>("page_get").then((p) => setPage((now) => now ?? p));
+    return () => void off.then((f) => f());
+  }, []);
+  const building = !!page && !page.done;
 
   const save = () =>
     invoke<string>("page_save").then(
@@ -30,7 +38,11 @@ export function Page() {
     <div className="page-card">
       <header className="page-bar" data-tauri-drag-region>
         <span className="page-title" data-tauri-drag-region title={page?.title}>
-          {saved ? (
+          {building ? (
+            <span className="page-building">
+              <George size={18} alive /> <span>Building the page<span className="page-dots" /></span>
+            </span>
+          ) : saved ? (
             <>
               <IconCheck size={13} /> Saved in Documents, George
             </>
@@ -38,7 +50,7 @@ export function Page() {
             problem || page?.title || ""
           )}
         </span>
-        <button className="page-save" onClick={() => void save()}>
+        <button className="page-save" disabled={building} onClick={() => void save()}>
           Save
         </button>
         <button className="page-close" aria-label="Close" onClick={() => void invoke("page_close")}>
@@ -46,7 +58,18 @@ export function Page() {
         </button>
       </header>
       {/* No allow-scripts and no allow-same-origin: the page is only looked at. */}
-      {page && <iframe className="page-frame" sandbox="" srcDoc={BASE + page.html} title={page.title} />}
+      {building && <div className="page-progress" aria-hidden />}
+      {page && page.html.trim() ? (
+        <iframe className="page-frame" sandbox="" srcDoc={BASE + page.html} title={page.title} />
+      ) : (
+        <div className="page-skeleton" aria-hidden>
+          <i style={{ width: "46%", height: 22 }} />
+          <i style={{ width: "92%" }} />
+          <i style={{ width: "84%" }} />
+          <i style={{ width: "88%" }} />
+          <i style={{ width: "60%" }} />
+        </div>
+      )}
       <div className="page-grip" aria-hidden onMouseDown={() => void getCurrentWindow().startResizeDragging("SouthEast")} />
     </div>
   );

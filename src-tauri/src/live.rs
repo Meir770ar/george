@@ -22,6 +22,7 @@ use tauri::{ipc::Channel, AppHandle};
 use crate::detect::{data_dir, find_tool, tools_path};
 use crate::acp::{self, Cli};
 use crate::sys;
+use crate::page;
 use crate::{act, chat, confirm, guard, ink, local, now_ms, phone, pointer, recorder};
 
 /// Pictures are this wide at most. On a Retina Mac that's one pixel to the point.
@@ -807,6 +808,23 @@ impl Reader {
         }
     }
 
+    /// A page still being written: where it goes and its HTML so far, with `unfinished`
+    /// the line that's still coming.
+    fn page_so_far(&self, unfinished: &str) -> Option<((f64, f64), (f64, f64), String)> {
+        if let Some((a, b, html)) = &self.page {
+            return Some((*a, *b, format!("{html}{unfinished}")));
+        }
+        if self.call.is_some() {
+            return None;
+        }
+        let rest = unfinished.trim_start().strip_prefix("page ")?;
+        let mut parts = rest.splitn(3, char::is_whitespace);
+        let (a, b) = (pair(parts.next()?)?, pair(parts.next()?)?);
+        // Only once the second corner is whole, and something's begun after it.
+        let html = parts.next()?;
+        Some(((a.0.min(b.0), a.1.min(b.1)), (a.0.max(b.0), a.1.max(b.1)), html.to_string()))
+    }
+
     /// The page that came on lines of its own is whole.
     fn page_done(&mut self) -> Vec<Heard> {
         match self.page.take() {
@@ -1111,12 +1129,7 @@ fn carry_out(app: &AppHandle, line: &Line, picture: &Picture) -> Result<String, 
             let kept = ink::cut(app, spot(from.0, from.1)?, spot(to.0, to.1)?)?;
             Ok(kept.display().to_string())
         }
-        Line::Page(from, to, html) => {
-            // A page may stand partly off the picture; it's put where it can be seen.
-            let place = |x: f64, y: f64| spot(x.clamp(0.0, picture.size.0), y.clamp(0.0, picture.size.1));
-            let (a, b) = (place(from.0, from.1)?, place(to.0, to.1)?);
-            crate::page::show(app, [a.0, a.1, b.0 - a.0, b.1 - a.1], html)
-        }
+        Line::Page(from, to, html) => page::show(app, page_place(picture, *from, *to)?, html),
         Line::Wait(ms) => {
             std::thread::sleep(Duration::from_millis(*ms));
             Ok(format!("{ms} ms"))
@@ -1124,6 +1137,14 @@ fn carry_out(app: &AppHandle, line: &Line, picture: &Picture) -> Result<String, 
         Line::Unknown(text) => Err(format!("not a command: {text}")),
         Line::Done(_) | Line::Agent(_) => Ok(String::new()),
     }
+}
+
+/// Where on the desktop a page goes, from its corners in the picture. It may stand
+/// partly off the picture; it's put where it can be seen.
+fn page_place(picture: &Picture, from: (f64, f64), to: (f64, f64)) -> Result<[f64; 4], String> {
+    let place = |(x, y): (f64, f64)| picture.to_screen(x.clamp(0.0, picture.size.0), y.clamp(0.0, picture.size.1)).ok_or("that's outside the picture".to_string());
+    let (a, b) = (place(from)?, place(to)?);
+    Ok([a.0, a.1, b.0 - a.0, b.1 - a.1])
 }
 
 /// The same on the phone, which checks for itself what it's about to press.
@@ -1246,6 +1267,15 @@ impl Run<'_> {
         let mut commands = 0;
         let mut reader = Reader::default();
         let mut prose: Vec<String> = Vec::new();
+        // A page being written is shown as it comes; one cut short goes with this reply.
+        let mut drafted: Option<Instant> = None;
+        struct Unfinished<'a>(&'a AppHandle);
+        impl Drop for Unfinished<'_> {
+            fn drop(&mut self) {
+                page::abandon(self.0);
+            }
+        }
+        let _unfinished = Unfinished(self.app);
         loop {
             if outcome.is_none() && self.stopped() {
                 outcome = Some(Reply::Stopped);
@@ -1285,6 +1315,16 @@ impl Run<'_> {
                         written.clear();
                         replying = true;
                         outcome = Some(Reply::Done);
+                    }
+                }
+            }
+            if !replying && !skipping && matches!(self.screen, Screen::Mac) && drafted.is_none_or(|at| at.elapsed() > Duration::from_millis(350)) {
+                let unfinished = written.rsplit('\n').next().unwrap_or("");
+                let so_far = if written.contains('\n') { None } else { reader.page_so_far(unfinished) };
+                if let Some((from, to, html)) = so_far {
+                    if let Ok(place) = page_place(picture, from, to) {
+                        drafted = Some(Instant::now());
+                        let _ = page::draft(self.app, place, &html);
                     }
                 }
             }

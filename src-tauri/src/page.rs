@@ -9,13 +9,15 @@ use std::sync::Mutex;
 use std::time::Duration;
 
 use serde_json::{json, Value};
-use tauri::{AppHandle, Manager, WebviewUrl, WebviewWindowBuilder};
+use tauri::{AppHandle, Emitter, Manager, WebviewUrl, WebviewWindowBuilder};
 
 use crate::detect::home_dir;
 
 /// Window label → the page in it.
 static PAGES: Mutex<Option<HashMap<String, String>>> = Mutex::new(None);
 static NEXT: AtomicU64 = AtomicU64::new(1);
+/// The window of a page that's still being written: it fills as the words come.
+static DRAFT: Mutex<Option<String>> = Mutex::new(None);
 /// The most a page may be.
 const MOST: usize = 200_000;
 /// Pages up at once.
@@ -47,14 +49,71 @@ pub fn title_of(html: &str) -> String {
     "George page".into()
 }
 
-/// Show a page with its top left corner at (x, y) on the desktop, that size.
-pub fn show(app: &AppHandle, [x, y, w, h]: [f64; 4], html: &str) -> Result<String, String> {
+fn keep(label: &str, html: &str) {
+    if let Ok(mut pages) = PAGES.lock() {
+        pages.get_or_insert_with(HashMap::new).insert(label.to_string(), html.to_string());
+    }
+}
+
+/// The page as far as it's been written, so the user sees it being made: the window
+/// opens at once, and fills as more comes.
+pub fn draft(app: &AppHandle, place: [f64; 4], html: &str) -> Result<(), String> {
+    let label = DRAFT.lock().map_err(|e| e.to_string())?.clone().filter(|l| app.get_webview_window(l).is_some());
+    let label = match label {
+        Some(label) => label,
+        None => {
+            let label = open(app, place, "", "Building the page…")?;
+            *DRAFT.lock().map_err(|e| e.to_string())? = Some(label.clone());
+            label
+        }
+    };
+    let html: String = html.chars().take(MOST).collect();
+    keep(&label, &html);
+    let _ = app.emit_to(&label, "page:html", json!({ "html": html, "title": "", "done": false }));
+    Ok(())
+}
+
+/// A page begun and never finished goes: it was cut short.
+pub fn abandon(app: &AppHandle) {
+    if let Some(label) = DRAFT.lock().ok().and_then(|mut d| d.take()) {
+        if let Some(window) = app.get_webview_window(&label) {
+            let _ = window.destroy();
+        }
+        if let Ok(mut pages) = PAGES.lock() {
+            if let Some(pages) = pages.as_mut() {
+                pages.remove(&label);
+            }
+        }
+    }
+}
+
+/// Show a page with its top left corner at (x, y) on the desktop, that size. If it was
+/// being drawn as it came, that window is where it's finished.
+pub fn show(app: &AppHandle, place: [f64; 4], html: &str) -> Result<String, String> {
     if html.trim().is_empty() {
+        abandon(app);
         return Err("the page is empty".into());
     }
     if html.len() > MOST {
+        abandon(app);
         return Err(format!("the page is too long: at most {MOST} characters"));
     }
+    let title = title_of(html);
+    let drafted = DRAFT.lock().ok().and_then(|mut d| d.take()).filter(|l| app.get_webview_window(l).is_some());
+    if let Some(label) = drafted {
+        keep(&label, html);
+        if let Some(window) = app.get_webview_window(&label) {
+            let _ = window.set_title(&title);
+        }
+        let _ = app.emit_to(&label, "page:html", json!({ "html": html, "title": title, "done": true }));
+        return Ok(title);
+    }
+    open(app, place, html, &title)?;
+    Ok(title)
+}
+
+/// A window for a page, placed and shown. Says what it's called.
+fn open(app: &AppHandle, [x, y, w, h]: [f64; 4], html: &str, title: &str) -> Result<String, String> {
     let label = format!("page-{}", NEXT.fetch_add(1, SeqCst));
     {
         let mut pages = PAGES.lock().map_err(|e| e.to_string())?;
@@ -66,7 +125,7 @@ pub fn show(app: &AppHandle, [x, y, w, h]: [f64; 4], html: &str) -> Result<Strin
         }
         pages.insert(label.clone(), html.to_string());
     }
-    let title = title_of(html);
+    let title = title.to_string();
     // Room for the bar on top, and never smaller than can be read.
     let (w, h) = (w.max(320.0), h.max(220.0) + 40.0);
     let (tell, told) = std::sync::mpsc::channel();
@@ -95,14 +154,15 @@ pub fn show(app: &AppHandle, [x, y, w, h]: [f64; 4], html: &str) -> Result<Strin
     })
     .map_err(|e| e.to_string())?;
     told.recv_timeout(Duration::from_secs(5)).map_err(|_| "couldn't open a window for the page".to_string())??;
-    Ok(title)
+    Ok(label)
 }
 
 /// The page for the window asking.
 #[tauri::command]
 pub fn page_get(window: tauri::WebviewWindow) -> Value {
     let html = PAGES.lock().ok().and_then(|p| p.as_ref().and_then(|p| p.get(window.label()).cloned())).unwrap_or_default();
-    json!({ "html": html, "title": title_of(&html) })
+    let done = DRAFT.lock().ok().is_none_or(|d| d.as_deref() != Some(window.label()));
+    json!({ "html": html, "title": if done { title_of(&html) } else { String::new() }, "done": done })
 }
 
 /// Where saved pages go: with the user's documents.
