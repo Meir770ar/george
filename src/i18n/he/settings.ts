@@ -144,13 +144,13 @@ export const SETTINGS: Record<string, string> = {
   "to click and type": "כדי ללחוץ ולהקליד",
   "Screen Recording": "הקלטת מסך",
   "to see the screen": "כדי לראות את המסך",
-  "Allow": "אישור",
+  "Allow": "מתן הרשאה",
   "Allowed": "מאושר",
-  "Allow {name}": "אישור {name}",
+  "Allow {name}": "מתן הרשאה ל{name}",
   "Switch the microphone on for desktop apps in the Settings page that opens.":
     "יש להפעיל את המיקרופון לאפליקציות שולחן עבודה בעמוד ההגדרות שנפתח.",
   "Agree when macOS asks, or switch George on in the System Settings page that opens. If it still says Allow here afterwards, quit George and open it again.":
-    "יש לאשר כש-macOS שואל, או להפעיל את ג׳ורג׳ בעמוד הגדרות המערכת שנפתח. אם עדיין כתוב כאן ״אישור״ אחר כך, יש לצאת מג׳ורג׳ ולפתוח אותו מחדש.",
+    "יש לאשר כש-macOS שואל, או להפעיל את ג׳ורג׳ בעמוד הגדרות המערכת שנפתח. אם עדיין כתוב כאן ״מתן הרשאה״ אחר כך, יש לצאת מג׳ורג׳ ולפתוח אותו מחדש.",
 
   // Listening
   "Detect automatically": "זיהוי אוטומטי",
