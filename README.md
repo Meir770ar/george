@@ -9,6 +9,8 @@ Say what you want, and George does it in your apps.
 
 [Website](https://hey-george.netlify.app) · [Install](#install) · [What he can do](#what-he-can-do) · [Staying in charge](#staying-in-charge) · [How it works](#how-it-works)
 
+[![Licence: MIT](https://img.shields.io/badge/licence-MIT-black)](LICENSE)
+
 <img src="docs/calculator.gif" width="760" alt="“Open the calculator and compute 37 times 24” is spoken. George opens the calculator, presses its keys one by one, and answers: 37 times 24 is 888.">
 
 </div>
@@ -234,9 +236,11 @@ The parts, under `src-tauri/src` unless said otherwise:
 - `phone.rs` is the Mac's side of the Android app; `PHONE.md` is how the two talk.
 - `node scripts/timings.mjs` sums up where the time goes.
 - `android` is the phone app, in Kotlin.
+- `scripts/dmg.sh` makes a disk image named after the version in `tauri.conf.json`, signed and checked
+  by Apple if you have a Developer ID.
 
 ## Licence
 
-Not chosen yet. Until there is one, all rights are reserved.
+[MIT](LICENSE).
 
 <sub>George isn't affiliated with OpenAI, Anthropic, Google, xAI or OpenCode. Their names belong to them.</sub>

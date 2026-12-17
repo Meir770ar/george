@@ -3,6 +3,7 @@ name = "george"
 version = "0.1.0"
 description = "George: a personal assistant on top of Claude Code and Codex"
 edition = "2021"
+license = "MIT"
 
 [lib]
 name = "george_lib"
