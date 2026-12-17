@@ -1366,14 +1366,6 @@ html[dir="rtl"]:not(.windows) .chat-head.bare {
   font-size: 12.5px;
   color: var(--text-3);
 }
-.onboard-lang select {
-  height: 32px;
-  padding: 0 8px;
-  border-radius: 9px;
-  border: 1px solid var(--line);
-  background: var(--bg);
-  color: var(--text);
-}
 .onboard-main {
   flex: 1;
   min-width: 0;
@@ -1825,12 +1817,14 @@ html[dir="rtl"]:not(.windows) .chat-head.bare {
 }
 :is(.settings, .onboarding) .row select,
 :is(.settings, .onboarding) .select-row select,
+.onboard-lang select,
 :is(.settings, .onboarding) .key-box {
   height: 38px;
   border-radius: 11px;
 }
 :is(.settings, .onboarding) .row select,
-:is(.settings, .onboarding) .select-row select {
+:is(.settings, .onboarding) .select-row select,
+.onboard-lang select {
   appearance: none;
   -webkit-appearance: none;
   min-width: 190px;
@@ -1842,7 +1836,8 @@ html[dir="rtl"]:not(.windows) .chat-head.bare {
   font-size: 14px;
 }
 :is(.settings, .onboarding) .row select:hover,
-:is(.settings, .onboarding) .select-row select:hover {
+:is(.settings, .onboarding) .select-row select:hover,
+.onboard-lang select:hover {
   border-color: var(--text-3);
 }
 :is(.settings, .onboarding) .choice-body:empty {
@@ -2679,7 +2674,7 @@ html.windows .bar {
 [dir="rtl"] .switch.on span {
   transform: translateX(-16px);
 }
-[dir="rtl"] :is(.settings, .onboarding) :is(.row, .select-row) select {
+[dir="rtl"] :is(.settings, .onboarding) :is(.row, .select-row, .onboard-lang) select {
   background-position: left 10px center;
 }
 /* Code, keys and shortcuts read left to right in any language. */
