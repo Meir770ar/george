@@ -69,7 +69,7 @@ input { font: inherit; color: inherit; }
 @keyframes rise { from { opacity: 0; transform: translateY(6px); } }
 
 .bottom { flex: none; padding: 10px 16px calc(12px + env(safe-area-inset-bottom)); border-top: 1px solid var(--line); }
-.controls { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 12px; }
+.controls { display: flex; justify-content: center; align-items: center; }
 .controls > :first-child { justify-self: start; }
 .controls > :last-child { justify-self: end; }
 .chip { display: inline-flex; align-items: center; gap: 7px; padding: 9px 14px; border-radius: 99px; border: 1px solid var(--line); font-size: 14px; white-space: nowrap; }
@@ -187,6 +187,6 @@ input { font: inherit; color: inherit; }
 
 /* ── Drawings over the screen, in a window of their own ── */
 
-.above { display: flex; justify-content: center; gap: 10px; margin-bottom: 14px; }
-.speaker { justify-self: end; width: 52px; height: 52px; border-radius: 50%; display: grid; place-items: center; border: 1px solid var(--line); }
+.above { display: flex; justify-content: center; align-items: center; gap: 10px; margin-bottom: 14px; }
+.speaker { width: 40px; height: 40px; flex: none; border-radius: 50%; display: grid; place-items: center; border: 1px solid var(--line); }
 .speaker.off { color: var(--text-3); background: var(--wash); }
