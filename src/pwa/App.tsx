@@ -203,6 +203,8 @@ function Talk({ unpaired }: { unpaired: () => void }) {
   const [bigMirror, setBigMirror] = useState(false);
   const [holding, setHolding] = useState(false);
   const [handsFree, setHandsFree] = useState(localStorage.getItem("george.handsFree") === "on");
+  const handsFreeRef = useRef(handsFree);
+  handsFreeRef.current = handsFree;
   const [awake, setAwake] = useState(false);
   const [aloud, setAloud] = useState(localStorage.getItem("george.aloud") !== "off");
   const [micProblem, setMicProblem] = useState("");
@@ -234,7 +236,11 @@ function Talk({ unpaired }: { unpaired: () => void }) {
       speaking.current = false;
       if (awakeRef.current) keepAwake();
     };
-    if (sound) {
+    // Through the microphone's own sound when it's open: any other way, an iPhone turns
+    // the microphone off for good, and he stops hearing.
+    if (sound && ear.current?.alive()) {
+      void ear.current.play(sound).then(done, done);
+    } else if (sound) {
       const audio = new Audio(`data:audio/wav;base64,${sound}`);
       player.current = audio;
       audio.onended = done;
@@ -248,6 +254,7 @@ function Talk({ unpaired }: { unpaired: () => void }) {
     } else done();
   };
   const stopSaying = () => {
+    ear.current?.stopPlaying();
     player.current?.pause();
     player.current = null;
     if ("speechSynthesis" in window) speechSynthesis.cancel();
@@ -255,6 +262,7 @@ function Talk({ unpaired }: { unpaired: () => void }) {
   };
 
   /* Awake: after "Hey George", for twenty quiet seconds. */
+  const ringChime = () => (ear.current?.alive() ? ear.current.chime() : chime());
   const keepAwake = () => {
     clearTimeout(asleepAt.current);
     setAwake(true);
@@ -316,13 +324,19 @@ function Talk({ unpaired }: { unpaired: () => void }) {
         const was = String(m.id);
         if (!awaitingMade.current.delete(was)) break;
         const as = String(m.as);
+        // Talked over: the voice was turned down when the talking began. Back up if it
+        // wasn't for him; anything for him stops it.
+        if (speaking.current) {
+          if (as === "nothing" || as === "cannot") ear.current?.duck(false);
+          else stopSaying();
+        }
         if (as === "wake") {
-          if (!awakeRef.current) chime();
+          if (!awakeRef.current) ringChime();
           keepAwake();
           setAnswerWords("");
           if (navigator.vibrate) navigator.vibrate(30);
         } else if (as === "request") {
-          if (!awakeRef.current) chime();
+          if (!awakeRef.current) ringChime();
           keepAwake();
           setAnswerWords("");
           setHeardWords(String(m.text ?? ""));
@@ -392,15 +406,29 @@ function Talk({ unpaired }: { unpaired: () => void }) {
   useEffect(() => localStorage.setItem("george.aloud", aloud ? "on" : "off"), [aloud]);
 
   /* The microphone, opened on first use (browsers want a touch first). */
+  const opening = useRef<Promise<Ear | null> | null>(null);
   const openMic = async (): Promise<Ear | null> => {
-    if (ear.current) return ear.current;
+    if (ear.current?.alive()) return ear.current;
+    if (opening.current) return opening.current;
+    // The phone took it (a call, another app's sound, its own playback): a new one.
+    ear.current?.close();
+    ear.current = null;
+    opening.current = openEarNow().finally(() => (opening.current = null));
+    return opening.current;
+  };
+  const openEarNow = async (): Promise<Ear | null> => {
     try {
-      ear.current = await openEar((samples) => {
-        // Hands free: each utterance goes to the Mac to be written down and judged.
-        const h = id();
-        awaitingMade.current.add(h);
-        send({ t: "hear", id: h, wav: wav(samples), awake: awakeRef.current, speaking: speaking.current, asking: !!questionRef.current });
-      });
+      ear.current = await openEar(
+        (samples) => {
+          // Hands free: each utterance goes to the Mac to be written down and judged.
+          const h = id();
+          awaitingMade.current.add(h);
+          send({ t: "hear", id: h, wav: wav(samples), awake: awakeRef.current, speaking: speaking.current, asking: !!questionRef.current });
+        },
+        // Someone talks while he speaks: quieter at once, while the Mac works out who.
+        () => speaking.current && ear.current?.duck(true),
+      );
+      if (handsFreeRef.current) ear.current.handsFree(true);
       setMicProblem("");
       return ear.current;
     } catch {
@@ -427,6 +455,20 @@ function Talk({ unpaired }: { unpaired: () => void }) {
     const t = setInterval(() => setLevel(ear.current?.level() ?? 0), 120);
     return () => clearInterval(t);
   }, []);
+  // Listening for his name: a microphone the phone took away is opened again.
+  useEffect(() => {
+    if (!handsFree) return;
+    const check = () => {
+      if (document.visibilityState !== "visible" || opening.current) return;
+      if (!ear.current?.alive()) void openMic();
+    };
+    const t = setInterval(check, 1500);
+    document.addEventListener("visibilitychange", check);
+    return () => {
+      clearInterval(t);
+      document.removeEventListener("visibilitychange", check);
+    };
+  }, [handsFree]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const startHold = async () => {
     stopSaying();
@@ -597,6 +639,8 @@ function Talk({ unpaired }: { unpaired: () => void }) {
                 className={"chip" + (handsFree ? " on" : "")}
                 onClick={() => {
                   unlockChime();
+                  // While he talks, a tap only stops him.
+                  if (speaking.current) return stopSaying();
                   setHandsFree(!handsFree);
                 }}
               >

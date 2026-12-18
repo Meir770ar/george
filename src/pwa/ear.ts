@@ -63,11 +63,22 @@ export interface Ear {
   handsFree(on: boolean): void;
   /** How loud it is now, 0 to 1, for showing it. */
   level(): number;
+  /** Whether the microphone still hears. The phone can take it away, for one. */
+  alive(): boolean;
+  /** Say a WAV (base64) through the same sound as the microphone's: on an iPhone, playing
+   *  any other way turns the microphone off. Ends when it's been said, or stopped. */
+  play(wavBase64: string): Promise<void>;
+  stopPlaying(): void;
+  /** Quieter while someone talks over it, and back. */
+  duck(on: boolean): void;
+  /** A short rising chime: he heard his name. In the same sound as the rest, for the same
+   *  reason as `play`. */
+  chime(): void;
   close(): void;
 }
 
 /** Open the microphone. `utterance` gets each thing said, in hands-free listening. */
-export async function openEar(utterance: (samples: Float32Array) => void): Promise<Ear> {
+export async function openEar(utterance: (samples: Float32Array) => void, speechBegins?: () => void): Promise<Ear> {
   const stream = await navigator.mediaDevices.getUserMedia({
     audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true, channelCount: 1 },
   });
@@ -114,6 +125,7 @@ export async function openEar(utterance: (samples: Float32Array) => void): Promi
       if (loudFor >= 120) {
         saying = [...before];
         quietFor = 0;
+        speechBegins?.();
       }
       return;
     }
@@ -129,7 +141,63 @@ export async function openEar(utterance: (samples: Float32Array) => void): Promi
     }
   };
 
+  const track = stream.getAudioTracks()[0];
+  // What's being said, and how loud.
+  const voice = ctx.createGain();
+  voice.connect(ctx.destination);
+  let playing: { source: AudioBufferSourceNode; done: () => void } | null = null;
+  const stopPlaying = () => {
+    const now = playing;
+    playing = null;
+    if (!now) return;
+    try {
+      now.source.stop();
+    } catch {
+      /* it had ended */
+    }
+    now.done();
+  };
+
   return {
+    alive: () => track.readyState === "live" && !track.muted && ctx.state === "running",
+    play: async (b64) => {
+      stopPlaying();
+      if (ctx.state !== "running") await ctx.resume().catch(() => {});
+      const bytes = Uint8Array.from(atob(b64), (c) => c.charCodeAt(0));
+      const buffer = await ctx.decodeAudioData(bytes.buffer.slice(0) as ArrayBuffer);
+      voice.gain.value = 1;
+      return new Promise<void>((done) => {
+        const source = ctx.createBufferSource();
+        source.buffer = buffer;
+        source.connect(voice);
+        const mine = { source, done };
+        source.onended = () => {
+          if (playing === mine) playing = null;
+          done();
+        };
+        playing = mine;
+        source.start();
+      });
+    },
+    stopPlaying,
+    duck: (on) => voice.gain.setTargetAtTime(on ? 0.15 : 1, ctx.currentTime, 0.05),
+    chime: () => {
+      const now = ctx.currentTime;
+      [
+        [880, 0],
+        [1318.5, 0.09],
+      ].forEach(([freq, at]) => {
+        const tone = ctx.createOscillator();
+        const gain = ctx.createGain();
+        tone.frequency.value = freq;
+        gain.gain.setValueAtTime(0.0001, now + at);
+        gain.gain.exponentialRampToValueAtTime(0.18, now + at + 0.015);
+        gain.gain.exponentialRampToValueAtTime(0.0001, now + at + 0.32);
+        tone.connect(gain).connect(ctx.destination);
+        tone.start(now + at);
+        tone.stop(now + at + 0.35);
+      });
+    },
     hold: () => void (holding = []),
     finish: () => {
       const got = holding;
