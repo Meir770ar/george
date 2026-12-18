@@ -20,6 +20,8 @@ mod web;
 mod pointer;
 mod recorder;
 mod release;
+#[cfg(windows)]
+mod sherpa;
 mod stt;
 mod sys;
 mod tts;
@@ -349,6 +351,9 @@ pub fn run() {
             bar::create(app.handle());
             buddy::create(app.handle());
             std::thread::spawn(act::install_script);
+            // What's in the Start menu, asked for now so the first "open" doesn't wait for it.
+            #[cfg(windows)]
+            std::thread::spawn(win::installed_apps);
             confirm::serve(app.handle().clone());
             phone::serve(app.handle().clone());
             web::serve(app.handle().clone());
