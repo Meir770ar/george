@@ -86,9 +86,19 @@ function Pairing({ done }: { done: () => void }) {
         {busy ? "Pairing…" : "Pair"}
       </button>
       {problem && <p className="problem">{problem}</p>}
+      {/* An iPhone keeps a home-screen app's storage apart from Safari's: paired in
+          Safari, the app on the home screen wouldn't know the key. */}
+      {iPhoneInSafari && (
+        <p className="hint">
+          To keep George on your home screen: tap Share, then <b>Add to Home Screen</b>, and pair in the app it adds.
+        </p>
+      )}
     </div>
   );
 }
+
+const iPhoneInSafari =
+  /iPhone|iPad/.test(navigator.userAgent) && !(navigator as unknown as { standalone?: boolean }).standalone && !matchMedia("(display-mode: standalone)").matches;
 
 /* ── The screen of the computer, small and then large ── */
 
