@@ -34,6 +34,36 @@ interface Question {
 }
 
 const id = () => Math.random().toString(36).slice(2, 10);
+
+/** A short rising chime: he heard his name. Made on the spot, so there's no file to load.
+ *  Browsers let sound play only after a touch: `unlockChime` is called from one. */
+let chimeCtx: AudioContext | null = null;
+function unlockChime() {
+  const Ctx = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
+  chimeCtx ??= new Ctx();
+  void chimeCtx.resume();
+}
+function chime() {
+  const ctx = chimeCtx;
+  if (!ctx) return;
+  void ctx.resume();
+  const now = ctx.currentTime;
+  [
+    [880, 0],
+    [1318.5, 0.09],
+  ].forEach(([freq, at]) => {
+    const tone = ctx.createOscillator();
+    const gain = ctx.createGain();
+    tone.type = "sine";
+    tone.frequency.value = freq;
+    gain.gain.setValueAtTime(0.0001, now + at);
+    gain.gain.exponentialRampToValueAtTime(0.18, now + at + 0.015);
+    gain.gain.exponentialRampToValueAtTime(0.0001, now + at + 0.32);
+    tone.connect(gain).connect(ctx.destination);
+    tone.start(now + at);
+    tone.stop(now + at + 0.35);
+  });
+}
 const phoneName = () => {
   const ua = navigator.userAgent;
   const kind = /iPhone/.test(ua) ? "iPhone" : /iPad/.test(ua) ? "iPad" : /Android/.test(ua) ? "Android phone" : "Browser";
@@ -177,6 +207,10 @@ function Talk({ unpaired }: { unpaired: () => void }) {
   const [aloud, setAloud] = useState(localStorage.getItem("george.aloud") !== "off");
   const [micProblem, setMicProblem] = useState("");
   const [level, setLevel] = useState(0);
+  /** What he heard last, and his answer, shown for a moment in the floating George. */
+  const [heardWords, setHeardWords] = useState("");
+  const [answerWords, setAnswerWords] = useState("");
+  const answerTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const speaking = useRef(false);
   const aloudRef = useRef(aloud);
   aloudRef.current = aloud;
@@ -261,6 +295,10 @@ function Talk({ unpaired }: { unpaired: () => void }) {
         break;
       case "answer":
         setStatus({ phase: "idle", text: "" });
+        setHeardWords("");
+        setAnswerWords(String(m.text ?? ""));
+        clearTimeout(answerTimer.current);
+        answerTimer.current = setTimeout(() => setAnswerWords(""), 8000);
         say(String(m.text ?? ""), m.wav ? String(m.wav) : undefined);
         break;
       case "confirm":
@@ -279,10 +317,15 @@ function Talk({ unpaired }: { unpaired: () => void }) {
         if (!awaitingMade.current.delete(was)) break;
         const as = String(m.as);
         if (as === "wake") {
+          if (!awakeRef.current) chime();
           keepAwake();
+          setAnswerWords("");
           if (navigator.vibrate) navigator.vibrate(30);
         } else if (as === "request") {
+          if (!awakeRef.current) chime();
           keepAwake();
+          setAnswerWords("");
+          setHeardWords(String(m.text ?? ""));
           ask(String(m.text ?? ""));
         } else if (as === "stop") {
           send({ t: "stop" });
@@ -374,6 +417,12 @@ function Talk({ unpaired }: { unpaired: () => void }) {
     }
     void openMic().then((e) => e?.handsFree(true));
   }, [handsFree]); // eslint-disable-line react-hooks/exhaustive-deps
+  // Sound is allowed after the first touch, wherever it is: the chime is ready from then.
+  useEffect(() => {
+    const first = () => unlockChime();
+    document.addEventListener("pointerdown", first, { once: true });
+    return () => document.removeEventListener("pointerdown", first);
+  }, []);
   useEffect(() => {
     const t = setInterval(() => setLevel(ear.current?.level() ?? 0), 120);
     return () => clearInterval(t);
@@ -481,7 +530,6 @@ function Talk({ unpaired }: { unpaired: () => void }) {
       </main>
 
       <footer className="bottom">
-        {micProblem && <p className="problem">{micProblem}</p>}
         {typing ? (
           <form
             className="typing"
@@ -490,34 +538,72 @@ function Talk({ unpaired }: { unpaired: () => void }) {
               submit();
             }}
           >
+            <button type="button" className="icon" onClick={() => setTyping(false)} aria-label="Back">
+              <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                <path d="M15 5l-7 7 7 7" />
+              </svg>
+            </button>
             <input autoFocus dir="auto" placeholder="Ask George…" value={text} onChange={(e) => setText(e.target.value)} enterKeyHint="send" />
             <button type="submit" className="send" disabled={!text.trim()} aria-label="Send">
               ↑
             </button>
-            <button type="button" className="icon" onClick={() => setTyping(false)} aria-label="Talk instead">
-              <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round">
-                <rect x="9" y="3" width="6" height="11" rx="3" />
-                <path d="M5 11a7 7 0 0 0 14 0M12 18v3" />
-              </svg>
-            </button>
+
           </form>
         ) : (
           <>
+            {!handsFree && (
+              <>
+                <div className="controls">
+                  {busy && (
+                    <button className="stop-float" onClick={() => send({ t: "stop" })}>
+                      <span className="square" /> Stop
+                    </button>
+                  )}
+                  <button
+                    className={"talk" + (holding ? " holding" : "") + (awake ? " awake" : "")}
+                    aria-label="Hold to talk"
+                    style={{ ["--level" as string]: String(holding || awake ? level : 0) }}
+                    onPointerDown={(e) => {
+                      e.currentTarget.setPointerCapture(e.pointerId);
+                      void startHold();
+                    }}
+                    onPointerUp={endHold}
+                    onPointerCancel={() => {
+                      ear.current?.cancel();
+                      setHolding(false);
+                    }}
+                    onContextMenu={(e) => e.preventDefault()}
+                  >
+                    <George size={46} alive />
+                  </button>
+                </div>
+                <p className="hint small">{holding ? "Let go to send" : "Hold to talk"}</p>
+              </>
+            )}
             <div className="above">
-              <button className={"chip" + (handsFree ? " on" : "")} onClick={() => setHandsFree(!handsFree)}>
-                <span className="dot" /> {handsFree && awake ? "Listening" : "Hey George"}
-              </button>
-              {busy ? (
-                <button className="chip stop" onClick={() => send({ t: "stop" })}>
-                  ■ Stop
-                </button>
-              ) : (
-                <button className="chip" onClick={() => setTyping(true)}>
-                  ⌨ Type
+              {busy && handsFree && (
+                <button className="stop-float" onClick={() => send({ t: "stop" })}>
+                  <span className="square" /> Stop
                 </button>
               )}
+
+              <button className="round-btn type-btn" onClick={() => setTyping(true)} aria-label="Type">
+                <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round">
+                  <rect x="2.5" y="6" width="19" height="12" rx="2.5" />
+                  <path d="M6.5 10h.01M10 10h.01M13.5 10h.01M17 10h.01M6.5 13.5h.01M17 13.5h.01M9.5 14h5" />
+                </svg>
+              </button>
               <button
-                className={"speaker" + (aloud ? "" : " off")}
+                className={"chip" + (handsFree ? " on" : "")}
+                onClick={() => {
+                  unlockChime();
+                  setHandsFree(!handsFree);
+                }}
+              >
+                <span className="dot" /> {handsFree && awake ? "Listening" : "Hey George"}
+              </button>
+              <button
+                className={"round-btn speaker" + (aloud ? "" : " off")}
                 role="switch"
                 aria-checked={aloud}
                 aria-label="Answer aloud"
@@ -532,29 +618,9 @@ function Talk({ unpaired }: { unpaired: () => void }) {
                 </svg>
               </button>
             </div>
-            <div className="controls">
-              <button
-                className={"talk" + (holding ? " holding" : "") + (awake ? " awake" : "")}
-                aria-label="Hold to talk"
-                style={{ ["--level" as string]: String(holding || awake ? level : 0) }}
-                onPointerDown={(e) => {
-                  e.currentTarget.setPointerCapture(e.pointerId);
-                  void startHold();
-                }}
-                onPointerUp={endHold}
-                onPointerCancel={() => {
-                  ear.current?.cancel();
-                  setHolding(false);
-                }}
-                onContextMenu={(e) => e.preventDefault()}
-              >
-                <George size={46} alive />
-              </button>
-
-            </div>
           </>
         )}
-        <p className="hint small">{holding ? "Let go to send" : typing ? "" : "Hold to talk"}</p>
+        {micProblem && <p className="problem">{micProblem}</p>}
       </footer>
 
       {question && (
@@ -588,9 +654,21 @@ function Talk({ unpaired }: { unpaired: () => void }) {
               ))}
             </div>
             <div className="settings">
-              <label>
-                <input type="checkbox" checked={watching} onChange={(e) => setWatching(e.target.checked)} /> Show the computer's screen
-              </label>
+              <button className="setting" role="switch" aria-checked={watching} onClick={() => setWatching(!watching)}>
+                <span className="setting-icon" aria-hidden>
+                  <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round">
+                    <rect x="3" y="4.5" width="18" height="12" rx="2" />
+                    <path d="M8.5 20h7M12 16.5V20" />
+                  </svg>
+                </span>
+                <span className="setting-text">
+                  <span className="setting-name">Computer's screen</span>
+                  <span className="setting-note">{watching ? "Shown above the chat" : "Hidden"}</span>
+                </span>
+                <span className={"switch" + (watching ? " on" : "")} aria-hidden>
+                  <span />
+                </span>
+              </button>
               <button
                 className="link"
                 onClick={() => {
@@ -601,6 +679,17 @@ function Talk({ unpaired }: { unpaired: () => void }) {
               </button>
             </div>
           </aside>
+        </div>
+      )}
+
+      {handsFree && (awake || busy || !!answerWords) && !question && (
+        <div className={"floating" + (awake && !busy && !answerWords ? " listening" : "")} role="status" style={{ ["--level" as string]: String(awake ? level : 0) }}>
+          <span className="floating-george">
+            <George size={30} alive />
+          </span>
+          <span className="floating-text">
+            {busy ? doing || (heardWords ? `“${heardWords}”` : "Thinking…") : answerWords || (heardWords ? `“${heardWords}”` : "Listening…")}
+          </span>
         </div>
       )}
 
