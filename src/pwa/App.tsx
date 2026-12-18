@@ -120,11 +120,36 @@ function Mirror({ frame, problem, onClose }: { frame: string; problem: string; o
 
 /* ── The app ── */
 
+/** `?demo` while developing: the app with made-up chats and screen, and no Mac at all,
+ *  to see its design from a phone (see vite.config.ts, GEORGE_TUNNEL). */
+const DEMO = import.meta.env.DEV && new URLSearchParams(location.search).has("demo");
+
+const DEMO_SCREEN =
+  "data:image/svg+xml;utf8," +
+  encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1440 900"><rect width="1440" height="900" fill="#3a6ea5"/><rect width="1440" height="28" fill="#e9e9ea"/><rect x="180" y="110" width="1080" height="660" rx="14" fill="#fff"/><rect x="180" y="110" width="1080" height="44" rx="14" fill="#f2f2f3"/><circle cx="210" cy="132" r="7" fill="#ff5f57"/><circle cx="234" cy="132" r="7" fill="#febc2e"/><circle cx="258" cy="132" r="7" fill="#28c840"/><rect x="240" y="200" width="420" height="34" rx="6" fill="#1d1d1f"/><rect x="240" y="260" width="940" height="16" rx="8" fill="#d9d9dc"/><rect x="240" y="292" width="860" height="16" rx="8" fill="#d9d9dc"/><rect x="240" y="324" width="900" height="16" rx="8" fill="#d9d9dc"/><rect x="240" y="390" width="440" height="300" rx="10" fill="#eef3fa"/><rect x="720" y="390" width="460" height="300" rx="10" fill="#f4f0fa"/><rect x="1180" y="840" width="40" height="40" rx="10" fill="#fff"/></svg>`);
+
+const DEMO_CHAT: Chat = {
+  id: "demo",
+  title: "Weather in Haifa",
+  busy: true,
+  messages: [
+    { id: "1", who: "user", text: "What's the weather in Haifa tomorrow?", steps: 0 },
+    { id: "2", who: "george", text: "Tomorrow in Haifa: partly cloudy, 11° to 15°, with a 10% chance of rain.", steps: 3 },
+    { id: "3", who: "user", text: "And open my calendar for Friday", steps: 0 },
+    { id: "4", who: "george", text: "", steps: 2, doing: "Click Friday" },
+  ],
+};
+const DEMO_CHATS: ChatItem[] = [
+  { id: "demo", title: "Weather in Haifa", at: Date.now(), busy: true, last: "Tomorrow in Haifa: partly cloudy…" },
+  { id: "b", title: "Shopping list", at: Date.now() - 3600_000, busy: false, last: "Saved on the Desktop as george-test." },
+  { id: "c", title: "Calculator", at: Date.now() - 7200_000, busy: false, last: "1248 times 37 is 46,176." },
+];
+
 export function App() {
-  const [paired, setPaired] = useState<boolean | null>(null);
-  useEffect(() => void isPaired().then(setPaired), []);
+  const [paired, setPaired] = useState<boolean | null>(DEMO ? true : null);
+  useEffect(() => void (DEMO || isPaired().then(setPaired)), []);
   if (paired === null) return null;
-  if (!paired || location.hash.includes("pair=")) return <Pairing done={() => setPaired(true)} />;
+  if (!DEMO && (!paired || location.hash.includes("pair="))) return <Pairing done={() => setPaired(true)} />;
   return <Talk unpaired={() => setPaired(false)} />;
 }
 
@@ -287,6 +312,15 @@ function Talk({ unpaired }: { unpaired: () => void }) {
   };
 
   useEffect(() => {
+    if (DEMO) {
+      setState("connected");
+      setMac("Demo Mac");
+      setChats(DEMO_CHATS);
+      chatId.current = "demo";
+      setChat(DEMO_CHAT);
+      setFrame(DEMO_SCREEN);
+      return;
+    }
     link.current = new Link(
       (m) => heard(m),
       (s, reason) => {

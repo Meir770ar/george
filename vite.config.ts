@@ -13,9 +13,14 @@ export default defineConfig({
     port: 1430,
     strictPort: true,
     host: host || false,
+    // GEORGE_TUNNEL=1: the web app's design seen through a Cloudflare quick tunnel, with
+    // its changes coming in live over the tunnel's own HTTPS port.
+    allowedHosts: process.env.GEORGE_TUNNEL ? [".trycloudflare.com"] : undefined,
     hmr: host
       ? { protocol: "ws", host, port: 1431 }
-      : undefined,
+      : process.env.GEORGE_TUNNEL
+        ? { clientPort: 443 }
+        : undefined,
     watch: {
       ignored: ["**/src-tauri/**"],
     },
