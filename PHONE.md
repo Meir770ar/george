@@ -153,6 +153,8 @@ The same way in and the same messages, from a page in the phone's browser (see `
 - Phone: `{"t":"follow","on":true}`: from then on the Mac sends `chats` again whenever the
   list changes, and `chat` for the one last asked for whenever it does, a few times a
   second at most. A message being worked on carries `doing`, what's being done right now.
+- Mac: `{"t":"language","ui":"he"}` the language George's own interface is shown in (`en` or
+  `he`), when the web app starts following and whenever it changes. The web app shows itself in it.
 - Phone: `{"t":"watch","on":true,"width":720}`: about once a second the Mac sends
   `{"t":"frame","jpeg":"...","w":720,"h":450}`, a picture of its screen, or
   `{"t":"frame","error":"..."}` once when it can't (no permission, a password manager in
