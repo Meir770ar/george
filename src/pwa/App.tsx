@@ -417,9 +417,11 @@ function Talk({ unpaired }: { unpaired: () => void }) {
       </header>
 
       {watching && (
-        <button className="mirror-small" onClick={() => setBigMirror(true)} aria-label="Show the computer's screen">
-          {frame ? <img src={frame} alt="" /> : <span>{frameProblem || "Screen…"}</span>}
-        </button>
+        <div className="mirror-row">
+          <button className="mirror-small" onClick={() => setBigMirror(true)} aria-label="Show the computer's screen">
+            {frame ? <img src={frame} alt="" /> : <span>{frameProblem || "Screen…"}</span>}
+          </button>
+        </div>
       )}
 
       <main className="messages" ref={list}>
@@ -466,37 +468,57 @@ function Talk({ unpaired }: { unpaired: () => void }) {
             </button>
           </form>
         ) : (
-          <div className="controls">
-            <button className={"chip" + (handsFree ? " on" : "")} onClick={() => setHandsFree(!handsFree)}>
-              <span className="dot" /> {handsFree ? (awake ? "Listening" : "Hey George") : "Hey George"}
-            </button>
-            <button
-              className={"talk" + (holding ? " holding" : "") + (awake ? " awake" : "")}
-              aria-label="Hold to talk"
-              style={{ ["--level" as string]: String(holding || awake ? level : 0) }}
-              onPointerDown={(e) => {
-                e.currentTarget.setPointerCapture(e.pointerId);
-                void startHold();
-              }}
-              onPointerUp={endHold}
-              onPointerCancel={() => {
-                ear.current?.cancel();
-                setHolding(false);
-              }}
-              onContextMenu={(e) => e.preventDefault()}
-            >
-              <George size={46} alive />
-            </button>
-            {busy ? (
-              <button className="chip stop" onClick={() => send({ t: "stop" })}>
-                ■ Stop
+          <>
+            <div className="above">
+              <button className={"chip" + (handsFree ? " on" : "")} onClick={() => setHandsFree(!handsFree)}>
+                <span className="dot" /> {handsFree && awake ? "Listening" : "Hey George"}
               </button>
-            ) : (
-              <button className="chip" onClick={() => setTyping(true)}>
-                ⌨ Type
+              {busy ? (
+                <button className="chip stop" onClick={() => send({ t: "stop" })}>
+                  ■ Stop
+                </button>
+              ) : (
+                <button className="chip" onClick={() => setTyping(true)}>
+                  ⌨ Type
+                </button>
+              )}
+            </div>
+            <div className="controls">
+              <span />
+              <button
+                className={"talk" + (holding ? " holding" : "") + (awake ? " awake" : "")}
+                aria-label="Hold to talk"
+                style={{ ["--level" as string]: String(holding || awake ? level : 0) }}
+                onPointerDown={(e) => {
+                  e.currentTarget.setPointerCapture(e.pointerId);
+                  void startHold();
+                }}
+                onPointerUp={endHold}
+                onPointerCancel={() => {
+                  ear.current?.cancel();
+                  setHolding(false);
+                }}
+                onContextMenu={(e) => e.preventDefault()}
+              >
+                <George size={46} alive />
               </button>
-            )}
-          </div>
+              <button
+                className={"speaker" + (aloud ? "" : " off")}
+                role="switch"
+                aria-checked={aloud}
+                aria-label="Answer aloud"
+                onClick={() => {
+                  if (aloud) stopSaying();
+                  setAloud(!aloud);
+                }}
+              >
+                <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                  <path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z" />
+                  {aloud ? <path d="M15.5 9a4.5 4.5 0 0 1 0 6M18.5 6.5a8 8 0 0 1 0 11" /> : <path d="M16 9.5l5 5M21 9.5l-5 5" />}
+                </svg>
+              </button>
+            </div>
+          </>
         )}
         <p className="hint small">{holding ? "Let go to send" : typing ? "" : "Hold to talk"}</p>
       </footer>
@@ -532,9 +554,6 @@ function Talk({ unpaired }: { unpaired: () => void }) {
               ))}
             </div>
             <div className="settings">
-              <label>
-                <input type="checkbox" checked={aloud} onChange={(e) => setAloud(e.target.checked)} /> Answer aloud
-              </label>
               <label>
                 <input type="checkbox" checked={watching} onChange={(e) => setWatching(e.target.checked)} /> Show the computer's screen
               </label>
