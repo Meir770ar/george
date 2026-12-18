@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { George } from "../components/George";
+import { setLanguage, t, useLanguage } from "../i18n";
 import { cleanCode, forget, isPaired, Link, pair } from "./link";
 import { openEar, wav, type Ear } from "./ear";
 
@@ -97,10 +98,9 @@ function Pairing({ done }: { done: () => void }) {
   return (
     <div className="pair">
       <George size={96} alive />
-      <h1>Hi, I'm George.</h1>
+      <h1>{t("Hi, I'm George.")}</h1>
       <p>
-        Pair this phone with George on your computer. There, open <b>Settings, Phone</b>, and under <b>From a browser</b> press <b>Pair a browser</b>. Scan the code with
-        this phone, or type it here.
+        {t("Pair this phone with George on your computer. There, open Settings, Phone, and under From a browser press Pair a browser. Scan the code with this phone, or type it here.")}
       </p>
       <input
         className="code"
@@ -113,14 +113,14 @@ function Pairing({ done }: { done: () => void }) {
         onChange={(e) => setCode(e.target.value)}
       />
       <button className="primary" disabled={busy || cleanCode(code).length !== 16} onClick={() => void go()}>
-        {busy ? "Pairing…" : "Pair"}
+        {busy ? t("Pairing…") : t("Pair")}
       </button>
-      {problem && <p className="problem">{problem}</p>}
+      {problem && <p className="problem">{t(problem)}</p>}
       {/* An iPhone keeps a home-screen app's storage apart from Safari's: paired in
           Safari, the app on the home screen wouldn't know the key. */}
       {iPhoneInSafari && (
         <p className="hint">
-          To keep George on your home screen: tap Share, then <b>Add to Home Screen</b>, and pair in the app it adds.
+          {t("To keep George on your home screen: tap Share, then Add to Home Screen, and pair in the app it adds.")}
         </p>
       )}
     </div>
@@ -135,15 +135,15 @@ const iPhoneInSafari =
 function Mirror({ frame, problem, onClose }: { frame: string; problem: string; onClose: () => void }) {
   const [zoom, setZoom] = useState(1);
   return (
-    <div className="mirror-full" role="dialog" aria-label="The computer's screen">
+    <div className="mirror-full" role="dialog" aria-label={t("The computer's screen")}>
       <header>
-        <span>Your computer's screen</span>
-        <button onClick={() => setZoom(zoom === 1 ? 2.5 : 1)}>{zoom === 1 ? "Zoom in" : "Fit"}</button>
-        <button onClick={onClose} aria-label="Close">
+        <span>{t("Your computer's screen")}</span>
+        <button onClick={() => setZoom(zoom === 1 ? 2.5 : 1)}>{zoom === 1 ? t("Zoom in") : t("Fit")}</button>
+        <button onClick={onClose} aria-label={t("Close")}>
           ✕
         </button>
       </header>
-      <div className="mirror-scroll">{frame ? <img src={frame} alt="" style={{ width: `${zoom * 100}%` }} onDoubleClick={() => setZoom(zoom === 1 ? 2.5 : 1)} /> : <p className="hint">{problem || "Waiting for a picture…"}</p>}</div>
+      <div className="mirror-scroll">{frame ? <img src={frame} alt="" style={{ width: `${zoom * 100}%` }} onDoubleClick={() => setZoom(zoom === 1 ? 2.5 : 1)} /> : <p className="hint">{problem ? t(problem) : t("Waiting for a picture…")}</p>}</div>
     </div>
   );
 }
@@ -176,6 +176,7 @@ const DEMO_CHATS: ChatItem[] = [
 ];
 
 export function App() {
+  useLanguage();
   const [paired, setPaired] = useState<boolean | null>(DEMO ? true : null);
   useEffect(() => void (DEMO || isPaired().then(setPaired)), []);
   if (paired === null) return null;
@@ -288,6 +289,13 @@ function Talk({ unpaired }: { unpaired: () => void }) {
         send({ t: "chats" });
         if (chatId.current) send({ t: "chat", id: chatId.current });
         break;
+      // The computer's interface language: this app follows it, and keeps it for next time.
+      case "language":
+        if (m.ui === "en" || m.ui === "he") {
+          localStorage.setItem("george.settings", JSON.stringify({ uiLanguage: m.ui }));
+          setLanguage(String(m.ui));
+        }
+        break;
       case "chats":
         setChats((m.list as ChatItem[]) ?? []);
         break;
@@ -368,6 +376,9 @@ function Talk({ unpaired }: { unpaired: () => void }) {
 
   useEffect(() => {
     if (DEMO) {
+      // ?demo&lang=he: as the computer would tell it.
+      const lang = new URLSearchParams(location.search).get("lang");
+      if (lang) setLanguage(lang);
       setState("connected");
       setMac("Demo Mac");
       setChats(DEMO_CHATS);
@@ -525,16 +536,16 @@ function Talk({ unpaired }: { unpaired: () => void }) {
   return (
     <div className="app">
       <header className="top">
-        <button className="icon" aria-label="Chats" onClick={() => setDrawer(true)}>
+        <button className="icon" aria-label={t("Chats")} onClick={() => setDrawer(true)}>
           <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round">
             <path d="M4 7h16M4 12h16M4 17h10" />
           </svg>
         </button>
         <div className="title">
-          <span dir="auto">{chat?.title || "New chat"}</span>
-          <small className={state}>{state === "connected" ? mac || "Connected" : state === "connecting" ? "Connecting…" : why || "Not connected"}</small>
+          <span dir="auto">{chat?.title || t("New chat")}</span>
+          <small className={state}>{state === "connected" ? mac || t("Connected") : state === "connecting" ? t("Connecting…") : why ? t(why) : t("Not connected")}</small>
         </div>
-        <button className="icon" aria-label="New chat" onClick={() => openChat(null)}>
+        <button className="icon" aria-label={t("New chat")} onClick={() => openChat(null)}>
           <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round">
             <path d="M12 5v14M5 12h14" />
           </svg>
@@ -543,8 +554,8 @@ function Talk({ unpaired }: { unpaired: () => void }) {
 
       {watching && (
         <div className="mirror-row">
-          <button className="mirror-small" onClick={() => setBigMirror(true)} aria-label="Show the computer's screen">
-            {frame ? <img src={frame} alt="" /> : <span>{frameProblem || "Screen…"}</span>}
+          <button className="mirror-small" onClick={() => setBigMirror(true)} aria-label={t("Show the computer's screen")}>
+            {frame ? <img src={frame} alt="" /> : <span>{frameProblem ? t(frameProblem) : t("Screen…")}</span>}
           </button>
         </div>
       )}
@@ -553,20 +564,20 @@ function Talk({ unpaired }: { unpaired: () => void }) {
         {!chat?.messages.length && (
           <div className="empty">
             <George size={72} alive />
-            <p>{handsFree ? "Say “Hey George”, then what you want done on your computer." : "Hold the button and say what you want done on your computer."}</p>
+            <p>{handsFree ? t("Say “Hey George”, then what you want done on your computer.") : t("Hold the button and say what you want done on your computer.")}</p>
           </div>
         )}
         {chat?.messages.map((m) => (
           <div key={m.id} className={"bubble " + m.who}>
             {m.text && <div className="text" dir="auto">{m.text}</div>}
-            {m.who === "george" && m.steps > 0 && <div className="steps">{m.steps === 1 ? "1 step" : `${m.steps} steps`}</div>}
+            {m.who === "george" && m.steps > 0 && <div className="steps">{m.steps === 1 ? t("1 step") : t("{n} steps", { n: m.steps })}</div>}
             {m.error && <div className="error" dir="auto">{m.error}</div>}
           </div>
         ))}
         {busy && (
           <div className="working">
             <span className="dots" />
-            <span dir="auto">{doing || (status.phase === "working" ? "Working…" : "Thinking…")}</span>
+            <span dir="auto">{doing ? t(doing) : status.phase === "working" ? t("Working…") : t("Thinking…")}</span>
           </div>
         )}
       </main>
@@ -580,13 +591,13 @@ function Talk({ unpaired }: { unpaired: () => void }) {
               submit();
             }}
           >
-            <button type="button" className="icon" onClick={() => setTyping(false)} aria-label="Back">
+            <button type="button" className="icon" onClick={() => setTyping(false)} aria-label={t("Back")}>
               <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
                 <path d="M15 5l-7 7 7 7" />
               </svg>
             </button>
-            <input autoFocus dir="auto" placeholder="Ask George…" value={text} onChange={(e) => setText(e.target.value)} enterKeyHint="send" />
-            <button type="submit" className="send" disabled={!text.trim()} aria-label="Send">
+            <input autoFocus dir="auto" placeholder={t("Ask George…")} value={text} onChange={(e) => setText(e.target.value)} enterKeyHint="send" />
+            <button type="submit" className="send" disabled={!text.trim()} aria-label={t("Send")}>
               ↑
             </button>
 
@@ -598,12 +609,12 @@ function Talk({ unpaired }: { unpaired: () => void }) {
                 <div className="controls">
                   {busy && (
                     <button className="stop-float" onClick={() => send({ t: "stop" })}>
-                      <span className="square" /> Stop
+                      <span className="square" /> {t("Stop")}
                     </button>
                   )}
                   <button
                     className={"talk" + (holding ? " holding" : "") + (awake ? " awake" : "")}
-                    aria-label="Hold to talk"
+                    aria-label={t("Hold to talk")}
                     style={{ ["--level" as string]: String(holding || awake ? level : 0) }}
                     onPointerDown={(e) => {
                       e.currentTarget.setPointerCapture(e.pointerId);
@@ -619,17 +630,17 @@ function Talk({ unpaired }: { unpaired: () => void }) {
                     <George size={46} alive />
                   </button>
                 </div>
-                <p className="hint small">{holding ? "Let go to send" : "Hold to talk"}</p>
+                <p className="hint small">{holding ? t("Let go to send") : t("Hold to talk")}</p>
               </>
             )}
             <div className="above">
               {busy && handsFree && (
                 <button className="stop-float" onClick={() => send({ t: "stop" })}>
-                  <span className="square" /> Stop
+                  <span className="square" /> {t("Stop")}
                 </button>
               )}
 
-              <button className="round-btn type-btn" onClick={() => setTyping(true)} aria-label="Type">
+              <button className="round-btn type-btn" onClick={() => setTyping(true)} aria-label={t("Type")}>
                 <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round">
                   <rect x="2.5" y="6" width="19" height="12" rx="2.5" />
                   <path d="M6.5 10h.01M10 10h.01M13.5 10h.01M17 10h.01M6.5 13.5h.01M17 13.5h.01M9.5 14h5" />
@@ -644,13 +655,13 @@ function Talk({ unpaired }: { unpaired: () => void }) {
                   setHandsFree(!handsFree);
                 }}
               >
-                <span className="dot" /> {handsFree && awake ? "Listening" : "Hey George"}
+                <span className="dot" /> {handsFree && awake ? t("Listening…") : "Hey George"}
               </button>
               <button
                 className={"round-btn speaker" + (aloud ? "" : " off")}
                 role="switch"
                 aria-checked={aloud}
-                aria-label="Answer aloud"
+                aria-label={t("Answer aloud")}
                 onClick={() => {
                   if (aloud) stopSaying();
                   setAloud(!aloud);
@@ -664,17 +675,17 @@ function Talk({ unpaired }: { unpaired: () => void }) {
             </div>
           </>
         )}
-        {micProblem && <p className="problem">{micProblem}</p>}
+        {micProblem && <p className="problem">{t(micProblem)}</p>}
       </footer>
 
       {question && (
-        <div className="sheet" role="alertdialog" aria-label="George asks">
-          <p className="ask">Go ahead?</p>
+        <div className="sheet" role="alertdialog" aria-label={t("George asks")}>
+          <p className="ask">{t("Go ahead?")}</p>
           <p className="what" dir="auto">{question.what}</p>
           <div className="row">
-            <button onClick={() => answerQuestion(false)}>No</button>
+            <button onClick={() => answerQuestion(false)}>{t("No")}</button>
             <button className="primary" onClick={() => answerQuestion(true)}>
-              Yes
+              {t("Yes")}
             </button>
           </div>
         </div>
@@ -684,14 +695,14 @@ function Talk({ unpaired }: { unpaired: () => void }) {
         <div className="drawer-wrap" onClick={() => setDrawer(false)}>
           <aside className="drawer" onClick={(e) => e.stopPropagation()}>
             <button className="new" onClick={() => openChat(null)}>
-              + New chat
+              + {t("New chat")}
             </button>
             <div className="chat-list">
               {chats.map((c) => (
                 <button key={c.id} className={"chat-item" + (c.id === chatId.current ? " on" : "")} onClick={() => openChat(c.id)}>
                   <span className="name" dir="auto">
                     {c.busy && <span className="busy" />}
-                    {c.title || "Chat"}
+                    {c.title || t("Chat")}
                   </span>
                   <span className="last" dir="auto">{c.last}</span>
                 </button>
@@ -706,8 +717,8 @@ function Talk({ unpaired }: { unpaired: () => void }) {
                   </svg>
                 </span>
                 <span className="setting-text">
-                  <span className="setting-name">Computer's screen</span>
-                  <span className="setting-note">{watching ? "Shown above the chat" : "Hidden"}</span>
+                  <span className="setting-name">{t("Computer's screen")}</span>
+                  <span className="setting-note">{watching ? t("Shown above the chat") : t("Hidden")}</span>
                 </span>
                 <span className={"switch" + (watching ? " on" : "")} aria-hidden>
                   <span />
@@ -716,10 +727,10 @@ function Talk({ unpaired }: { unpaired: () => void }) {
               <button
                 className="link"
                 onClick={() => {
-                  if (confirm("Unpair this phone? You'll need a new code from the computer to pair again.")) void forget().then(unpaired);
+                  if (confirm(t("Unpair this phone? You'll need a new code from the computer to pair again."))) void forget().then(unpaired);
                 }}
               >
-                Unpair this phone
+                {t("Unpair this phone")}
               </button>
             </div>
           </aside>
@@ -732,7 +743,7 @@ function Talk({ unpaired }: { unpaired: () => void }) {
             <George size={30} alive />
           </span>
           <span className="floating-text" dir="auto">
-            {busy ? doing || (heardWords ? `“${heardWords}”` : "Thinking…") : answerWords || (heardWords ? `“${heardWords}”` : "Listening…")}
+            {busy ? doing || (heardWords ? `“${heardWords}”` : t("Thinking…")) : answerWords || (heardWords ? `“${heardWords}”` : t("Listening…"))}
           </span>
         </div>
       )}

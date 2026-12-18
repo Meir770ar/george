@@ -8,6 +8,7 @@ import { messageText, onPhone, sendMessage, stopTurn, titleFrom } from "./chat";
 import { saysNo, saysYes } from "./confirm";
 import { cannotListen, judge } from "./hands";
 import { besides, isEchoOf, speakable, transcribeNow } from "./voice";
+import { language } from "../i18n";
 
 /** A phone paired with this Mac: see `phone.rs` and PHONE.md. */
 export interface Phone {
@@ -232,6 +233,8 @@ export function followPhones(): () => void {
     listen<{ device: string; on: boolean }>("phone:follow", ({ payload }) => {
       if (payload.on) following.set(payload.device, following.get(payload.device) ?? null);
       else following.delete(payload.device);
+      // The web app shows itself in the language this window is shown in.
+      if (payload.on) void invoke("phone_tell", { device: payload.device, message: { t: "language", ui: language() } }).catch(() => {});
     }),
     listen<Overheard>("phone:hear", ({ payload }) => void overheard(payload)),
     listen<{ device: string }>("phone:stop", ({ payload }) => {
@@ -244,6 +247,9 @@ export function followPhones(): () => void {
   let told = "";
   const offPush = useStore.subscribe((s, before) => {
     if (s.conversations !== before.conversations || s.running !== before.running) pushChanges();
+    if (s.settings.uiLanguage !== before.settings.uiLanguage) {
+      for (const device of following.keys()) void invoke("phone_tell", { device, message: { t: "language", ui: language() } }).catch(() => {});
+    }
   });
   const off = useStore.subscribe((s) => {
     for (const { device, connected } of usePhones.getState().phones) {

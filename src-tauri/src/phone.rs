@@ -795,7 +795,7 @@ pub fn phone_unpair(app: AppHandle, device: String) -> Result<(), String> {
 /// Tell a phone something for its user: heard, status.
 #[tauri::command]
 pub fn phone_tell(device: String, message: Value) -> Result<(), String> {
-    const ALLOWED: &[&str] = &["heard", "status", "made", "in", "chats", "chat"];
+    const ALLOWED: &[&str] = &["heard", "status", "made", "in", "chats", "chat", "language"];
     if !message["t"].as_str().is_some_and(|t| ALLOWED.contains(&t)) {
         return Err("not something to tell a phone".into());
     }
