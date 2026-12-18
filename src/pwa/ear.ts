@@ -63,6 +63,8 @@ export interface Ear {
   handsFree(on: boolean): void;
   /** How loud it is now, 0 to 1, for showing it. */
   level(): number;
+  /** Something is being said now: held, or an utterance under way with no key held. */
+  recording(): boolean;
   /** Whether the microphone still hears. The phone can take it away, for one. */
   alive(): boolean;
   /** Say a WAV (base64) through the same sound as the microphone's: on an iPhone, playing
@@ -198,6 +200,7 @@ export async function openEar(utterance: (samples: Float32Array) => void, speech
         tone.stop(now + at + 0.35);
       });
     },
+    recording: () => holding !== null || saying !== null,
     hold: () => void (holding = []),
     finish: () => {
       const got = holding;

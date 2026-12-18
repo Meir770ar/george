@@ -202,6 +202,8 @@ function Talk({ unpaired }: { unpaired: () => void }) {
   const [watching, setWatching] = useState(localStorage.getItem("george.mirror") !== "off");
   const [bigMirror, setBigMirror] = useState(false);
   const [holding, setHolding] = useState(false);
+  const holdingRef = useRef(false);
+  holdingRef.current = holding;
   const [handsFree, setHandsFree] = useState(localStorage.getItem("george.handsFree") === "on");
   const handsFreeRef = useRef(handsFree);
   handsFreeRef.current = handsFree;
@@ -230,6 +232,8 @@ function Talk({ unpaired }: { unpaired: () => void }) {
   /* Talking back */
   const say = (text: string, sound?: string) => {
     if (!aloudRef.current || !text) return;
+    // Not a word while the user is talking to him: the answer stays written in the chat.
+    if (holdingRef.current || ear.current?.recording()) return;
     stopSaying();
     speaking.current = true;
     const done = () => {
@@ -324,12 +328,6 @@ function Talk({ unpaired }: { unpaired: () => void }) {
         const was = String(m.id);
         if (!awaitingMade.current.delete(was)) break;
         const as = String(m.as);
-        // Talked over: the voice was turned down when the talking began. Back up if it
-        // wasn't for him; anything for him stops it.
-        if (speaking.current) {
-          if (as === "nothing" || as === "cannot") ear.current?.duck(false);
-          else stopSaying();
-        }
         if (as === "wake") {
           if (!awakeRef.current) ringChime();
           keepAwake();
@@ -425,8 +423,8 @@ function Talk({ unpaired }: { unpaired: () => void }) {
           awaitingMade.current.add(h);
           send({ t: "hear", id: h, wav: wav(samples), awake: awakeRef.current, speaking: speaking.current, asking: !!questionRef.current });
         },
-        // Someone talks while he speaks: quieter at once, while the Mac works out who.
-        () => speaking.current && ear.current?.duck(true),
+        // Someone talks while he speaks: he stops at once, and says nothing until they're done.
+        () => speaking.current && stopSaying(),
       );
       if (handsFreeRef.current) ear.current.handsFree(true);
       setMicProblem("");
@@ -475,6 +473,8 @@ function Talk({ unpaired }: { unpaired: () => void }) {
     const e = await openMic();
     if (!e) return;
     e.hold();
+    holdingRef.current = true;
+    stopSaying();
     setHolding(true);
     if (navigator.vibrate) navigator.vibrate(15);
   };
