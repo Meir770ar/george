@@ -25,5 +25,7 @@ export default defineConfig({
     target: "es2021",
     minify: process.env.TAURI_ENV_DEBUG ? false : "esbuild",
     sourcemap: !!process.env.TAURI_ENV_DEBUG,
+    // The app's window, and the web app phones open over Tailscale (see web.rs).
+    rollupOptions: { input: { main: "index.html", pwa: "pwa.html" } },
   },
 });

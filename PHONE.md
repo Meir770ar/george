@@ -135,6 +135,29 @@ model on the Mac itself, never in the cloud.
   browser when they press it. Android itself checks that the new one is signed by the same maker.
 - `{"t":"unpaired"}` the phone forgets the key.
 
+## George's web app (a browser, over Tailscale)
+
+The same way in and the same messages, from a page in the phone's browser (see `web.rs`):
+
+- The Mac serves the page (`pwa.html`) on 127.0.0.1:7431 only, and `tailscale serve` passes it
+  on at `https://<the Mac's tailnet name>:7443/`, with `/phone` going to the socket on
+  127.0.0.1:7430. Nothing of it is reachable from the local network or the internet.
+- A socket from a browser is let in only from 127.0.0.1 (so through Tailscale), with that
+  page's own address as its `Origin`, and with `Tailscale-User-Login` the login of the
+  Mac's owner. The page is served on the same terms. Any other browser is turned away.
+- To pair, the Mac shows a link `https://<name>:7443/#pair=<code>`: the code stays after the
+  `#`, so it never goes out in a request. The key is kept in IndexedDB as a key the page
+  can't read out.
+- It has no hands on the phone: it answers every `do` with `no_access`, and every `begin`
+  with `begun` `ok:false`. It asks only for work on the Mac (`target: "mac"`).
+- Phone: `{"t":"follow","on":true}`: from then on the Mac sends `chats` again whenever the
+  list changes, and `chat` for the one last asked for whenever it does, a few times a
+  second at most. A message being worked on carries `doing`, what's being done right now.
+- Phone: `{"t":"watch","on":true,"width":720}`: about once a second the Mac sends
+  `{"t":"frame","jpeg":"...","w":720,"h":450}`, a picture of its screen, or
+  `{"t":"frame","error":"..."}` once when it can't (no permission, a password manager in
+  front). `on:false` stops it; it stops by itself after ten minutes unless asked again.
+
 ## Commands (Mac to phone)
 
 `{"t":"do","id":7,"cmd":"tap", ...}` and the phone answers

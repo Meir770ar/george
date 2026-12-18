@@ -599,6 +599,21 @@ fn shoot(part: [f64; 4], width: f64, height: f64) -> Result<Vec<u8>, String> {
     crate::win::shoot(part, width as i32, height as i32)
 }
 
+/// The screen in front, as a JPEG no wider than `width`, for the web app to show. The same
+/// care as for the model: nothing while a password manager is up.
+pub fn mirror(width: f64) -> Result<(Vec<u8>, f64, f64), String> {
+    if !recorder::can_see_screen() {
+        return Err("George can't see the screen. Allow Screen Recording for it on the Mac.".into());
+    }
+    private_apps()?;
+    let at = pointer::desktop::position().map(|p| (p.x, p.y)).unwrap_or((0.0, 0.0));
+    let (cx, cy) = local::front_window_centre().unwrap_or(at);
+    let [x, y, w, h] = recorder::screen_bounds(cx, cy).or_else(|| recorder::screen_bounds(at.0, at.1)).ok_or("no screen")?;
+    let wide = w.min(width).round();
+    let high = (h * wide / w).round();
+    Ok((shoot([x, y, w, h], wide, high)?, wide, high))
+}
+
 fn take_picture() -> Result<Picture, String> {
     // Without the permission macOS hands over bare wallpaper, and no error.
     if !recorder::can_see_screen() {

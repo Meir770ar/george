@@ -19,7 +19,7 @@ const PAGES: Record<Tab, { name: string; lead: string; icon: ReactNode }> = {
   Listening: { name: "Listening", lead: "How you talk to George, and where your voice becomes text.", icon: <IconMic size={18} /> },
   Voice: { name: "Voice", lead: "How George sounds when he answers.", icon: <IconSpeaker size={18} /> },
   "Mac control": { name: `${COMPUTER} control`, lead: `Working in the apps on your ${COMPUTER}, and what George is allowed.`, icon: <IconScreen size={18} /> },
-  Phone: { name: "Phone", lead: "George on your Android phone.", icon: <IconPhone size={18} /> },
+  Phone: { name: "Phone", lead: "George on your phone: the Android app, or the web app over Tailscale.", icon: <IconPhone size={18} /> },
   Shortcuts: { name: "Shortcuts", lead: "The talk key, and a game controller if you have one.", icon: <IconKeyboard size={18} /> },
   General: { name: "General", lead: "Updates, sounds and the rest.", icon: <IconSettings size={18} /> },
 };

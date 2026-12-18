@@ -16,6 +16,7 @@ mod page;
 mod live;
 mod local;
 mod phone;
+mod web;
 mod pointer;
 mod recorder;
 mod release;
@@ -225,6 +226,9 @@ pub fn run() {
             page::page_get,
             page::page_save,
             page::page_close,
+            web::web_state,
+            web::web_serve,
+            web::web_invite,
             ink::ink_button,
             ink::ink_erase,
             ink::cut_read,
@@ -318,6 +322,7 @@ pub fn run() {
             std::thread::spawn(act::install_script);
             confirm::serve(app.handle().clone());
             phone::serve(app.handle().clone());
+            web::serve(app.handle().clone());
             Ok(())
         })
         .build(tauri::generate_context!())

@@ -13,6 +13,8 @@ export interface Phone {
   device: string;
   name: string;
   connected: boolean;
+  /** Connected through George's web app, which has no hands on the phone. */
+  web?: boolean;
 }
 /** `target`: the phone that what's asked here is for, or null for this computer. It isn't
  *  kept for next time: finding it still on days later would be a surprise. */
@@ -96,10 +98,15 @@ function atRest(chat: string): Promise<void> {
   });
 }
 
-/** Tell a phone about the chats, or (with an id) what was said in one. */
-function tellChats(device: string, id: string | null): void {
+/** Phones that asked to be told of changes as they happen, and the chat each has open. */
+const following = new Map<string, string | null>();
+/** What each was told last, so the same isn't sent twice. */
+const toldList = new Map<string, string>();
+const toldChat = new Map<string, string>();
+
+/** The chats, or (with an id) what was said in one, as a phone is told them. */
+function chatsMessage(id: string | null): object {
   const { conversations, running } = useStore.getState();
-  const tell = (message: object) => void invoke("phone_tell", { device, message }).catch(() => {});
   if (!id) {
     const list = [...conversations]
       .sort((a, b) => b.updatedAt - a.updatedAt)
@@ -108,18 +115,54 @@ function tellChats(device: string, id: string | null): void {
         const last = [...c.messages].reverse().find((m) => messageText(m).trim());
         return { id: c.id, title: c.title, at: c.updatedAt, busy: !!running[c.id], last: last ? messageText(last).trim().slice(0, 140) : "" };
       });
-    return tell({ t: "chats", list });
+    return { t: "chats", list };
   }
   const chat = conversations.find((c) => c.id === id);
-  if (!chat) return tell({ t: "chat", id, gone: true });
-  const messages = chat.messages.slice(-80).map((m) => ({
-    id: m.id,
-    who: m.role === "user" ? "user" : "george",
-    text: messageText(m).slice(0, 8000),
-    steps: m.parts.filter((p) => p.kind === "tool").length,
-    ...(m.error ? { error: m.error } : {}),
-  }));
-  tell({ t: "chat", id, title: chat.title, busy: !!running[id], messages });
+  if (!chat) return { t: "chat", id, gone: true };
+  const busy = !!running[id];
+  const messages = chat.messages.slice(-80).map((m, i, all) => {
+    // What it's doing this moment, for the last message while it works.
+    const step = busy && i === all.length - 1 ? [...m.parts].reverse().find((p) => p.kind === "tool") : undefined;
+    return {
+      id: m.id,
+      who: m.role === "user" ? "user" : "george",
+      text: messageText(m).slice(0, 8000),
+      steps: m.parts.filter((p) => p.kind === "tool").length,
+      ...(step?.kind === "tool" && step.status === "running" ? { doing: `${step.name} ${step.detail}`.trim().slice(0, 100) } : {}),
+      ...(m.error ? { error: m.error } : {}),
+    };
+  });
+  return { t: "chat", id, title: chat.title, busy, messages };
+}
+
+/** Tell a phone about the chats, or (with an id) what was said in one. */
+function tellChats(device: string, id: string | null): void {
+  const tell = (message: object) => void invoke("phone_tell", { device, message }).catch(() => {});
+  const message = chatsMessage(id);
+  if (following.has(device)) {
+    if (id) following.set(device, id);
+    (id ? toldChat : toldList).set(device, JSON.stringify(message));
+  }
+  tell(message);
+}
+
+/** Tell the phones that follow along what changed, a few times a second at most. */
+let pushing: ReturnType<typeof setTimeout> | undefined;
+function pushChanges(): void {
+  if (pushing || !following.size) return;
+  pushing = setTimeout(() => {
+    pushing = undefined;
+    for (const [device, open] of following) {
+      if (!usePhones.getState().phones.some((p) => p.device === device && p.connected)) continue;
+      for (const [id, told] of [[null, toldList], [open, toldChat]] as const) {
+        if (id === undefined || (id === null && told === toldChat)) continue;
+        const text = JSON.stringify(chatsMessage(id));
+        if (told.get(device) === text) continue;
+        told.set(device, text);
+        void invoke("phone_tell", { device, message: JSON.parse(text) }).catch(() => {});
+      }
+    }
+  }, 300);
 }
 
 /** Stop what's being done on a phone, other than in one chat. */
@@ -185,6 +228,10 @@ export function followPhones(): () => void {
     listen("phone:state", () => void refreshPhones()),
     listen<PhoneRequest>("phone:request", ({ payload }) => void answer({ ...payload, id: payload.id ?? makeId() })),
     listen<{ device: string; id: string | null }>("phone:chats", ({ payload }) => tellChats(payload.device, payload.id)),
+    listen<{ device: string; on: boolean }>("phone:follow", ({ payload }) => {
+      if (payload.on) following.set(payload.device, following.get(payload.device) ?? null);
+      else following.delete(payload.device);
+    }),
     listen<Overheard>("phone:hear", ({ payload }) => void overheard(payload)),
     listen<{ device: string }>("phone:stop", ({ payload }) => {
       // What it began itself, in whichever chat, and what was begun here on its screen.
@@ -194,6 +241,9 @@ export function followPhones(): () => void {
   ];
   // What it's doing, for the phone's floating button.
   let told = "";
+  const offPush = useStore.subscribe((s, before) => {
+    if (s.conversations !== before.conversations || s.running !== before.running) pushChanges();
+  });
   const off = useStore.subscribe((s) => {
     for (const { device, connected } of usePhones.getState().phones) {
       const chat = [...onPhone].find(([, on]) => on.device === device)?.[0] ?? [...begunThere].find(([chat, by]) => by === device && s.running[chat])?.[0] ?? chatOf(device);
@@ -210,6 +260,7 @@ export function followPhones(): () => void {
   });
   return () => {
     off();
+    offPush();
     offs.forEach((o) => void o.then((f) => f()));
   };
 }

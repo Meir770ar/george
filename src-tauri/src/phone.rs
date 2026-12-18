@@ -27,7 +27,7 @@ use tokio_tungstenite::tungstenite::{protocol::WebSocketConfig, Message};
 
 use crate::{confirm, detect::data_dir, now_ms};
 
-const PORT: u16 = 7430;
+pub const PORT: u16 = 7430;
 const BIGGEST: usize = 8 * 1024 * 1024;
 /// Connections that haven't proved who they are yet: few, and not for long.
 const STRANGERS: usize = 6;
@@ -73,6 +73,11 @@ pub struct Link {
     stopped: AtomicU64,
     /// Unpaired while connected: nothing more is taken from it.
     closed: std::sync::atomic::AtomicBool,
+    /// George's web app in a browser, rather than the Android app: it has no hands.
+    pub web: bool,
+    /// Raised each time it asks for pictures of the screen, or to stop them: a stream that
+    /// finds it changed ends.
+    watching: AtomicU64,
 }
 
 /// What a phone said no to, in a word and for people.
@@ -360,7 +365,7 @@ async fn welcome(app: AppHandle, listener: TcpListener) {
         }
         let app = app.clone();
         tauri::async_runtime::spawn(async move {
-            let who = tokio::time::timeout(STRANGER_TIME, greet(stream)).await;
+            let who = tokio::time::timeout(STRANGER_TIME, greet(stream, from.ip().is_loopback())).await;
             // When a phone can't get in, this tells one that never got here from one turned away.
             crate::note(&format!("phone: {} came, {}", from.ip(), match &who {
                 Ok(Some(_)) => "let in",
@@ -372,8 +377,8 @@ async fn welcome(app: AppHandle, listener: TcpListener) {
                     knocking.swap_remove(at);
                 }
             }
-            if let Ok(Some((socket, seals, phone))) = who {
-                attend(app, socket, seals, phone).await;
+            if let Ok(Some((socket, seals, phone, web))) = who {
+                attend(app, socket, seals, phone, web).await;
             }
         });
     }
@@ -435,13 +440,20 @@ async fn tell(socket: &mut Socket, message: Value) -> Option<()> {
 }
 
 /// Find out who's there. Nothing but pairing or proving the key gets past here.
-async fn greet(stream: TcpStream) -> Option<(Socket, Seals, Paired)> {
+async fn greet(stream: TcpStream, from_here: bool) -> Option<(Socket, Seals, Paired, bool)> {
     let _ = stream.set_nodelay(true);
     let limits = WebSocketConfig::default().max_message_size(Some(BIGGEST)).max_frame_size(Some(BIGGEST));
     // A web page open in a browser somewhere can reach sockets too, and says where it's from.
     #[allow(clippy::result_large_err)]
-    let no_browsers = |request: &tokio_tungstenite::tungstenite::handshake::server::Request, response| {
-        if request.headers().contains_key("origin") || request.uri().path() != "/phone" {
+    // Only George's own web app may, through Tailscale: see web.rs.
+    let web = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+    let marked = web.clone();
+    let no_browsers = move |request: &tokio_tungstenite::tungstenite::handshake::server::Request, response| {
+        let header = |name: &str| request.headers().get(name).and_then(|v| v.to_str().ok());
+        let browser = request.headers().contains_key("origin");
+        let ours = browser && crate::web::lets_in(from_here, header("origin"), header("tailscale-user-login"));
+        marked.store(ours, SeqCst);
+        if (browser && !ours) || request.uri().path() != "/phone" {
             let mut refusal = tokio_tungstenite::tungstenite::handshake::server::ErrorResponse::new(None);
             *refusal.status_mut() = tokio_tungstenite::tungstenite::http::StatusCode::FORBIDDEN;
             return Err(refusal);
@@ -500,7 +512,7 @@ async fn greet(stream: TcpStream) -> Option<(Socket, Seals, Paired)> {
     let mac = crate::sys::computer_name();
     let ready = json!({ "t": "ready", "mac": mac, "hosts": addresses() });
     socket.send(seals.ours.close(&ready.to_string())?).await.ok()?;
-    Some((socket, seals, phone))
+    Some((socket, seals, phone, web.load(SeqCst)))
 }
 
 const SPENT: &str = "That code isn't right, or it has expired. Show a new one on the Mac.";
@@ -523,7 +535,7 @@ fn take_in(code: &[u8], name: &str) -> Result<Paired, String> {
 }
 
 /// Look after a connected phone until it goes.
-async fn attend(app: AppHandle, socket: Socket, seals: Seals, phone: Paired) {
+async fn attend(app: AppHandle, socket: Socket, seals: Seals, phone: Paired, web: bool) {
     let (out, mut outgoing) = tokio::sync::mpsc::unbounded_channel();
     let link = Arc::new(Link {
         device: phone.device,
@@ -537,6 +549,8 @@ async fn attend(app: AppHandle, socket: Socket, seals: Seals, phone: Paired) {
         touched: AtomicU64::new(0),
         stopped: AtomicU64::new(0),
         closed: Default::default(),
+        web,
+        watching: AtomicU64::new(0),
     });
     if let Ok(mut links) = LINKS.lock() {
         // A phone that comes back replaces the connection it lost.
@@ -644,6 +658,18 @@ fn listen(app: &AppHandle, link: &Arc<Link>, message: Value) {
             }
         }
         "touched" => link.touched.store(now_ms(), SeqCst),
+        // Pictures of this Mac's screen, for as long as it wants them. Only the web app asks.
+        "watch" => {
+            let turn = link.watching.fetch_add(1, SeqCst) + 1;
+            if message["on"].as_bool().unwrap_or(false) {
+                let width = message["width"].as_f64().unwrap_or(720.0).clamp(240.0, 1600.0);
+                watch(link.clone(), turn, width);
+            }
+        }
+        // Tell it of changes to the chats as they happen, rather than only when it asks.
+        "follow" => {
+            let _ = app.emit_to("main", "phone:follow", json!({ "device": link.device, "on": message["on"].as_bool().unwrap_or(true) }));
+        }
         "stop" => {
             link.stopped.store(now_ms(), SeqCst);
             let _ = app.emit("phone:stop", json!({ "device": link.device }));
@@ -662,16 +688,53 @@ fn listen(app: &AppHandle, link: &Arc<Link>, message: Value) {
     }
 }
 
+/// Send pictures of the screen, about one a second, until asked to stop or gone.
+fn watch(link: Arc<Link>, turn: u64, width: f64) {
+    std::thread::spawn(move || {
+        let mut last_problem = String::new();
+        // Ten minutes at most without being asked again: a phone left on a table shouldn't
+        // keep the Mac taking pictures.
+        let until = now_ms() + 10 * 60 * 1000;
+        while link.watching.load(SeqCst) == turn && !link.closed.load(SeqCst) && now_ms() < until {
+            let began = now_ms();
+            let alive = match crate::live::mirror(width) {
+                Ok((jpeg, w, h)) => {
+                    last_problem.clear();
+                    link.send(json!({ "t": "frame", "jpeg": STANDARD.encode(jpeg), "w": w, "h": h }))
+                }
+                Err(problem) if problem != last_problem => {
+                    last_problem = problem.clone();
+                    link.send(json!({ "t": "frame", "error": problem }))
+                }
+                Err(_) => true,
+            };
+            let gone = !LINKS.lock().is_ok_and(|l| l.iter().any(|l| Arc::ptr_eq(l, &link)));
+            if !alive || gone {
+                break;
+            }
+            std::thread::sleep(Duration::from_millis(1000u64.saturating_sub(now_ms() - began).max(250)));
+        }
+    });
+}
+
 #[derive(Serialize)]
 pub struct Phone {
     device: String,
     name: String,
     connected: bool,
+    /// Connected through the web app, which has no hands on the phone.
+    web: bool,
 }
 
 #[tauri::command]
 pub fn phones() -> Vec<Phone> {
-    paired().into_iter().map(|p| Phone { connected: link(&p.device).is_some(), device: p.device, name: p.name }).collect()
+    paired()
+        .into_iter()
+        .map(|p| {
+            let link = link(&p.device);
+            Phone { connected: link.is_some(), web: link.is_some_and(|l| l.web), device: p.device, name: p.name }
+        })
+        .collect()
 }
 
 #[derive(Serialize)]
@@ -683,6 +746,14 @@ pub struct Invitation {
     until: u64,
 }
 
+/// A code to pair with, good for a few minutes and once, and until when.
+pub fn new_code() -> Result<(String, u64), String> {
+    let code: String = random(16)?.iter().map(|b| CODE_LETTERS[usize::from(b % 32)] as char).collect();
+    let until = now_ms() + PAIRING_MS;
+    *PAIRING.lock().map_err(|e| e.to_string())? = Some(Pairing { code: code.clone(), until });
+    Ok((code, until))
+}
+
 /// Make a code for a phone to pair with, good for a few minutes.
 #[tauri::command]
 pub fn phone_invite() -> Result<Invitation, String> {
@@ -690,9 +761,7 @@ pub fn phone_invite() -> Result<Invitation, String> {
     if hosts.is_empty() {
         return Err("This Mac isn't on a network. Connect it to the Wi-Fi your phone is on, or to Tailscale, then try again.".into());
     }
-    let code: String = random(16)?.iter().map(|b| CODE_LETTERS[usize::from(b % 32)] as char).collect();
-    let until = now_ms() + PAIRING_MS;
-    *PAIRING.lock().map_err(|e| e.to_string())? = Some(Pairing { code: code.clone(), until });
+    let (code, until) = new_code()?;
     let all: Vec<String> = hosts.iter().map(|ip| ip.to_string()).collect();
     Ok(Invitation { link: format!("george://pair?host={}&port={PORT}&code={code}", all.join(",")), hosts, port: PORT, code, until })
 }
@@ -911,7 +980,7 @@ mod tests {
         let link = Arc::new(Link {
             device: device.into(), name: "Test".into(), out,
             results: Mutex::default(), answers: Mutex::default(), next: AtomicU64::new(1), request: Mutex::default(), begun: Mutex::default(),
-            touched: AtomicU64::new(0), stopped: AtomicU64::new(0), closed: Default::default(),
+            touched: AtomicU64::new(0), stopped: AtomicU64::new(0), closed: Default::default(), web: false, watching: AtomicU64::new(0),
         });
         LINKS.lock().unwrap().push(link.clone());
         (link, sent)
@@ -973,7 +1042,7 @@ mod tests {
         let listener = TcpListener::bind("127.0.0.1:7439").await.unwrap();
         let until = tokio::time::Instant::now() + Duration::from_secs(60);
         while let Ok(Ok((stream, _))) = tokio::time::timeout_at(until, listener.accept()).await {
-            let who = greet(stream).await.map(|(socket, _, phone)| {
+            let who = greet(stream, true).await.map(|(socket, _, phone, _)| {
                 std::mem::forget(socket);
                 phone.name
             });
@@ -1001,7 +1070,7 @@ mod tests {
         // Each visit is one connection, said to from the phone's side, and what George made of it.
         macro_rules! visit {
             (|$socket:ident| $talk:block) => {{
-                let server = async { greet(listener.accept().await.unwrap().0).await.map(|(_, _, phone)| phone.name) };
+                let server = async { greet(listener.accept().await.unwrap().0, true).await.map(|(_, _, phone, _)| phone.name) };
                 let phone = async {
                     let (mut $socket, _) = tokio_tungstenite::connect_async(&url).await.unwrap();
                     $talk
