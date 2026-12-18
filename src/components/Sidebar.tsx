@@ -4,6 +4,7 @@ import { useStore } from "../store";
 import { chatUse, short, totalOf } from "../lib/tokens";
 import { IconEdit, IconSearch, IconSettings, IconSidebar, IconTrash } from "./icons";
 import { George } from "./George";
+import { t } from "../i18n";
 
 const DAY = 86_400_000;
 
@@ -32,10 +33,10 @@ function UpdateButton() {
     <button
       className="update-btn"
       disabled={busy}
-      title={busy ? "Waiting for the answer in progress to finish" : ready.version ? `George ${ready.version} is ready. Your chats stay.\n\n${ready.notes}`.trim() : "A new version is ready"}
+      title={busy ? t("Waiting for the answer in progress to finish") : ready.version ? `${t("George {version} is ready. Your chats stay.", { version: ready.version })}\n\n${ready.notes}`.trim() : t("A new version is ready")}
       onClick={() => void invoke("update_restart")}
     >
-      <span className="update-dot" /> Restart to update
+      <span className="update-dot" /> {t("Restart to update")}
     </button>
   );
 }
@@ -50,6 +51,7 @@ export function Sidebar() {
 
   const q = query.trim().toLowerCase();
   const sorted = [...conversations].sort((a, b) => b.updatedAt - a.updatedAt).filter((c) => !q || c.title.toLowerCase().includes(q));
+  // Group names stay English keys here and are translated where shown.
   const groups: { name: string; items: typeof sorted }[] = [];
   for (const c of sorted) {
     const name = group(c.updatedAt);
@@ -62,12 +64,12 @@ export function Sidebar() {
   return (
     <aside className="sidebar">
       <div className="sidebar-top" data-tauri-drag-region>
-        <button className="icon-btn" title="Close sidebar" onClick={() => useStore.setState({ sidebarOpen: false })}>
+        <button className="icon-btn" title={t("Close sidebar")} onClick={() => useStore.setState({ sidebarOpen: false })}>
           <IconSidebar size={19} />
         </button>
       </div>
       <button className="side-item strong" onClick={() => useStore.getState().openConversation(null)}>
-        <George size={20} /> New chat
+        <George size={20} /> {t("New chat")}
         <span className="side-item-end">
           <IconEdit size={16} />
         </span>
@@ -79,13 +81,13 @@ export function Sidebar() {
           setQuery("");
         }}
       >
-        <IconSearch size={17} /> Search chats
+        <IconSearch size={17} /> {t("Search chats")}
       </button>
       {searching && (
         <input
           className="side-search"
           autoFocus
-          placeholder="Search…"
+          placeholder={t("Search…")}
           value={query}
           onChange={(e) => setQuery(e.target.value)}
           onKeyDown={(e) => e.key === "Escape" && setSearching(false)}
@@ -94,17 +96,17 @@ export function Sidebar() {
       <div className="side-list">
         {groups.map((g) => (
           <div key={g.name}>
-            <div className="side-group">{g.name}</div>
+            <div className="side-group">{t(g.name)}</div>
             {g.items.map((c) => (
               <div key={c.id} className={"side-chat" + (c.id === activeId ? " active" : "")}>
                 <button className="side-chat-open" dir="auto" onClick={() => useStore.getState().openConversation(c.id)}>
-                  {c.title || "New chat"}
+                  {c.title || t("New chat")}
                 </button>
                 {totalOf(chatUse(c)) > 0 && <span className="side-tokens">{short(totalOf(chatUse(c)))}</span>}
                 {running[c.id] ? (
-                  <span className="side-live" title="Answering" />
+                  <span className="side-live" title={t("Answering")} />
                 ) : (
-                  <button className="side-chat-del" title="Delete chat" onClick={() => useStore.getState().deleteConversation(c.id)}>
+                  <button className="side-chat-del" title={t("Delete chat")} onClick={() => useStore.getState().deleteConversation(c.id)}>
                     <IconTrash size={15} />
                   </button>
                 )}
@@ -112,11 +114,11 @@ export function Sidebar() {
             ))}
           </div>
         ))}
-        {!sorted.length && <div className="side-empty">{q ? "No chats match." : "Your chats will show up here."}</div>}
+        {!sorted.length && <div className="side-empty">{q ? t("No chats match.") : t("Your chats will show up here.")}</div>}
       </div>
       <UpdateButton />
       <button className="side-item foot" data-tour="settings" onClick={() => useStore.setState({ settingsOpen: true })}>
-        <IconSettings size={17} /> Settings
+        <IconSettings size={17} /> {t("Settings")}
       </button>
     </aside>
   );

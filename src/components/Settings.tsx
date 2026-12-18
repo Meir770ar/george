@@ -1,7 +1,9 @@
+import { LanguageSelect } from "./LanguageSelect";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { COMPUTER, WINDOWS } from "../lib/system";
 import { invoke } from "@tauri-apps/api/core";
 import { DEFAULT_PAD_BUTTONS, useStore } from "../store";
+import { t } from "../i18n";
 import { DesktopPanel, HarnessPanel, ListenPanel, SpeakPanel } from "./SetupPanels";
 import { PhonePanel } from "./PhonePanel";
 import { George } from "./George";
@@ -13,16 +15,21 @@ const PC_KEYS: Record<string, string> = { ctrl: "Ctrl", alt: "Alt", shift: "Shif
 const TABS = ["Assistant", "Listening", "Voice", "Mac control", "Phone", "Shortcuts", "General"] as const;
 type Tab = (typeof TABS)[number];
 
-/** Each page by its name in the list, and a line on what's decided there. */
-const PAGES: Record<Tab, { name: string; lead: string; icon: ReactNode }> = {
-  Assistant: { name: "Assistant", lead: "The agent that does George's thinking, on your own account.", icon: <George size={19} /> },
-  Listening: { name: "Listening", lead: "How you talk to George, and where your voice becomes text.", icon: <IconMic size={18} /> },
-  Voice: { name: "Voice", lead: "How George sounds when he answers.", icon: <IconSpeaker size={18} /> },
-  "Mac control": { name: `${COMPUTER} control`, lead: `Working in the apps on your ${COMPUTER}, and what George is allowed.`, icon: <IconScreen size={18} /> },
-  Phone: { name: "Phone", lead: "George on your phone: the Android app, or the web app over Tailscale.", icon: <IconPhone size={18} /> },
-  Shortcuts: { name: "Shortcuts", lead: "The talk key, and a game controller if you have one.", icon: <IconKeyboard size={18} /> },
-  General: { name: "General", lead: "Updates, sounds and the rest.", icon: <IconSettings size={18} /> },
-};
+/** Each page by its name in the list, and a line on what's decided there. A function, so
+ *  the words follow the language shown. */
+const pages = (): Record<Tab, { name: string; lead: string; icon: ReactNode }> => ({
+  Assistant: { name: t("Assistant"), lead: t("The agent that does George's thinking, on your own account."), icon: <George size={19} /> },
+  Listening: { name: t("Listening"), lead: t("How you talk to George, and where your voice becomes text."), icon: <IconMic size={18} /> },
+  Voice: { name: t("Voice"), lead: t("How George sounds when he answers."), icon: <IconSpeaker size={18} /> },
+  "Mac control": {
+    name: t("{computer} control", { computer: COMPUTER }),
+    lead: t("Working in the apps on your {computer}, and what George is allowed.", { computer: COMPUTER }),
+    icon: <IconScreen size={18} />,
+  },
+  Phone: { name: t("Phone"), lead: t("George on your phone: the Android app, or the web app over Tailscale."), icon: <IconPhone size={18} /> },
+  Shortcuts: { name: t("Shortcuts"), lead: t("The talk key, and a game controller if you have one."), icon: <IconKeyboard size={18} /> },
+  General: { name: t("General"), lead: t("Language, updates, sounds and the rest."), icon: <IconSettings size={18} /> },
+});
 
 /** Records a keyboard shortcut: click, press the keys, done. */
 function KeyRecorder({ value, onChange }: { value: string; onChange: (keys: string) => void }) {
@@ -56,17 +63,18 @@ function KeyRecorder({ value, onChange }: { value: string; onChange: (keys: stri
   return (
     <span className="inline">
       <button className={"key-box" + (recording ? " recording" : "")} onClick={() => setRecording(!recording)}>
-        {recording ? "Press the keys…" : shown.length ? shown.map((k, i) => <kbd key={i}>{k}</kbd>) : "None"}
+        {recording ? t("Press the keys…") : shown.length ? shown.map((k, i) => <kbd key={i}>{k}</kbd>) : t("None")}
       </button>
       {value && !recording && (
         <button className="link" onClick={() => onChange("")}>
-          Clear
+          {t("Clear")}
         </button>
       )}
     </span>
   );
 }
 
+/** Labels are English keys, shown through t(). */
 const PAD_BUTTONS: [string, string][] = [
   ["", "None"],
   ["cross", "✕ Cross"],
@@ -86,7 +94,7 @@ const PAD_BUTTONS: [string, string][] = [
   ["right", "D-pad right"],
 ];
 
-/** Actions by where they apply; two in different groups may share a button. */
+/** Actions by where they apply; two in different groups may share a button. Words shown through t(). */
 const PAD_ACTIONS: { group: string; note: string; actions: [string, string][] }[] = [
   {
     group: "Anywhere, with R2 held",
@@ -136,7 +144,7 @@ function Shortcuts() {
       setSetting("talkKey", keys);
       setError("");
     } catch (e) {
-      setError(String(e));
+      setError(t(String(e)));
     }
   };
 
@@ -148,11 +156,11 @@ function Shortcuts() {
   return (
     <div className="panel">
       <section className="section">
-        <h3>Keyboard</h3>
+        <h3>{t("Keyboard")}</h3>
         <div className="row">
           <div className="toggle-text">
-            <div className="toggle-label">Hold to talk</div>
-            <div className="toggle-note">From any app: hold, speak, let go and it's sent. A quick tap just brings George up.</div>
+            <div className="toggle-label">{t("Hold to talk")}</div>
+            <div className="toggle-note">{t("From any app: hold, speak, let go and it's sent. A quick tap just brings George up.")}</div>
           </div>
           <KeyRecorder value={settings.talkKey} onChange={(keys) => void setKeys(keys)} />
         </div>
@@ -160,17 +168,17 @@ function Shortcuts() {
       </section>
 
       <section className="section">
-        <h3>Game controller</h3>
+        <h3>{t("Game controller")}</h3>
         <div className="row">
           <div className="toggle-text">
-            <div className="toggle-label">Use a controller with George</div>
-            <div className="toggle-note">Works whichever app is in front, over USB or Bluetooth.</div>
+            <div className="toggle-label">{t("Use a controller with George")}</div>
+            <div className="toggle-note">{t("Works whichever app is in front, over USB or Bluetooth.")}</div>
           </div>
           <button
             className={"switch" + (settings.padEnabled ? " on" : "")}
             role="switch"
             aria-checked={settings.padEnabled}
-            aria-label="Use a controller with George"
+            aria-label={t("Use a controller with George")}
             onClick={() => setSetting("padEnabled", !settings.padEnabled)}
           >
             <span />
@@ -182,20 +190,20 @@ function Shortcuts() {
         <>
           {PAD_ACTIONS.map((g) => (
             <section className="section" key={g.group}>
-              <h3>{g.group}</h3>
-              <div className="toggle-note">{g.note}</div>
+              <h3>{t(g.group)}</h3>
+              <div className="toggle-note">{t(g.note)}</div>
               {g.actions.map(([action, label]) => (
                 <label className="row" key={action}>
-                  <span className="toggle-label plain">{label}</span>
+                  <span className="toggle-label plain">{t(label)}</span>
                   <span className="inline">
-                    {clash(g.actions, action) && <span className="field-error">Same button twice</span>}
+                    {clash(g.actions, action) && <span className="field-error">{t("Same button twice")}</span>}
                     <select
                       value={settings.padButtons[action] ?? ""}
                       onChange={(e) => setSetting("padButtons", { ...settings.padButtons, [action]: e.target.value })}
                     >
                       {PAD_BUTTONS.map(([id, name]) => (
                         <option key={id} value={id}>
-                          {name}
+                          {t(name)}
                         </option>
                       ))}
                     </select>
@@ -206,17 +214,17 @@ function Shortcuts() {
           ))}
 
           <section className="section">
-            <h3>In other apps</h3>
+            <h3>{t("In other apps")}</h3>
             <div className="row">
               <div className="toggle-text">
-                <div className="toggle-label">Use the controller as a mouse</div>
-                <div className="toggle-note">Right stick moves the pointer, ✕ and ○ click, left stick scrolls.</div>
+                <div className="toggle-label">{t("Use the controller as a mouse")}</div>
+                <div className="toggle-note">{t("Right stick moves the pointer, ✕ and ○ click, left stick scrolls.")}</div>
               </div>
               <button
                 className={"switch" + (settings.padMouse ? " on" : "")}
                 role="switch"
                 aria-checked={settings.padMouse}
-                aria-label="Use the controller as a mouse"
+                aria-label={t("Use the controller as a mouse")}
                 onClick={() => setSetting("padMouse", !settings.padMouse)}
               >
                 <span />
@@ -226,12 +234,12 @@ function Shortcuts() {
               <div className="row">
                 <div className="perm">
                   <span className={"dot" + (access ? " ok" : "")} />
-                  <span className="perm-name">Accessibility</span>
-                  <span className="perm-why">{access ? "George may move the pointer and type" : "Needed to move the pointer and type"}</span>
+                  <span className="perm-name">{t("Accessibility")}</span>
+                  <span className="perm-why">{access ? t("George may move the pointer and type") : t("Needed to move the pointer and type")}</span>
                 </div>
                 {!access && (
-                  <button className="btn small" onClick={() => void invoke("permission_ask", { which: "accessibility" }).catch((e) => setError(String(e)))}>
-                    Allow
+                  <button className="btn small" onClick={() => void invoke("permission_ask", { which: "accessibility" }).catch((e) => setError(t(String(e))))}>
+                    {t("Allow")}
                   </button>
                 )}
               </div>
@@ -239,7 +247,7 @@ function Shortcuts() {
           </section>
 
           <button className="btn subtle" onClick={() => setSetting("padButtons", DEFAULT_PAD_BUTTONS)}>
-            Reset buttons to defaults
+            {t("Reset buttons to defaults")}
           </button>
         </>
       )}
@@ -260,31 +268,39 @@ function Updates() {
     setSaid("");
     try {
       const found = await invoke<{ version: string; ready: boolean; cannot: string }>("update_check");
-      setSaid(found.ready ? `George ${found.version} is ready. Press Restart to update, in the sidebar.` : found.cannot ? `George ${found.version} is out, but ${found.cannot}.` : "This is the newest version.");
+      setSaid(
+        found.ready
+          ? t("George {version} is ready. Press Restart to update, in the sidebar.", { version: found.version })
+          : found.cannot
+            ? t("George {version} is out, but {why}.", { version: found.version, why: t(found.cannot) })
+            : t("This is the newest version."),
+      );
     } catch (e) {
-      setSaid(String(e));
+      setSaid(t(String(e)));
     }
     setLooking(false);
   };
   return (
     <section className="section">
-      <h3>Updates</h3>
+      <h3>{t("Updates")}</h3>
       <div className="row">
         <div className="toggle-text">
-          <div className="toggle-label">Get new versions</div>
-          <div className="toggle-note">George looks on GitHub a few times a day, fetches a new version quietly, and waits for you to restart. Nothing about you is sent.</div>
+          <div className="toggle-label">{t("Get new versions")}</div>
+          <div className="toggle-note">
+            {t("George looks on GitHub a few times a day, fetches a new version quietly, and waits for you to restart. Nothing about you is sent.")}
+          </div>
         </div>
-        <button className={"switch" + (on ? " on" : "")} role="switch" aria-checked={on} aria-label="Get new versions" onClick={() => setSetting("updates", !on)}>
+        <button className={"switch" + (on ? " on" : "")} role="switch" aria-checked={on} aria-label={t("Get new versions")} onClick={() => setSetting("updates", !on)}>
           <span />
         </button>
       </div>
       <div className="row">
         <div className="toggle-text">
-          <div className="toggle-label">George {version}</div>
+          <div className="toggle-label">{t("George {version}", { version })}</div>
           {said && <div className="toggle-note" role="status">{said}</div>}
         </div>
         <button className="btn small" disabled={looking} onClick={() => void look()}>
-          {looking ? "Looking…" : "Look now"}
+          {looking ? t("Looking…") : t("Look now")}
         </button>
       </div>
     </section>
@@ -299,20 +315,29 @@ function General() {
   return (
     <div className="panel">
       <section className="section">
-        <h3>Voice</h3>
+        <h3>{t("Language")}</h3>
+        <label className="select-row">
+          <span>{t("App language")}</span>
+          <LanguageSelect />
+        </label>
+      </section>
+      <section className="section">
+        <h3>{t("Voice")}</h3>
         <div className="row">
           <div className="toggle-text">
-            <div className="toggle-label">Start while I'm still talking</div>
+            <div className="toggle-label">{t("Start while I'm still talking")}</div>
             <div className="toggle-note">
-              At each pause, George hands the agent what you've said so far, so it's already working by the time you finish. It holds
-              anything that can't be undone until you're done. Needs transcription on this {COMPUTER}.
+              {t(
+                "At each pause, George hands the agent what you've said so far, so it's already working by the time you finish. It holds anything that can't be undone until you're done. Needs transcription on this {computer}.",
+                { computer: COMPUTER },
+              )}
             </div>
           </div>
           <button
             className={"switch" + (headStart ? " on" : "")}
             role="switch"
             aria-checked={headStart}
-            aria-label="Start while I'm still talking"
+            aria-label={t("Start while I'm still talking")}
             onClick={() => setSetting("headStart", !headStart)}
           >
             <span />
@@ -320,14 +345,14 @@ function General() {
         </div>
         <div className="row">
           <div className="toggle-text">
-            <div className="toggle-label">Sound when I stop talking</div>
-            <div className="toggle-note">A short chime the moment you let go of the key, so you know you were heard.</div>
+            <div className="toggle-label">{t("Sound when I stop talking")}</div>
+            <div className="toggle-note">{t("A short chime the moment you let go of the key, so you know you were heard.")}</div>
           </div>
           <button
             className={"switch" + (chime ? " on" : "")}
             role="switch"
             aria-checked={chime}
-            aria-label="Sound when I stop talking"
+            aria-label={t("Sound when I stop talking")}
             onClick={() => setSetting("chime", !chime)}
           >
             <span />
@@ -335,19 +360,19 @@ function General() {
         </div>
       </section>
       <section className="section">
-        <h3>On screen</h3>
+        <h3>{t("On screen")}</h3>
         <div className="row">
           <div className="toggle-text">
-            <div className="toggle-label">Companion by the pointer</div>
+            <div className="toggle-label">{t("Companion by the pointer")}</div>
             <div className="toggle-note">
-              A small George mark that follows your pointer in every app, and shows when George is listening, working or answering.
+              {t("A small George mark that follows your pointer in every app, and shows when George is listening, working or answering.")}
             </div>
           </div>
           <button
             className={"switch" + (buddy ? " on" : "")}
             role="switch"
             aria-checked={buddy}
-            aria-label="Companion by the pointer"
+            aria-label={t("Companion by the pointer")}
             onClick={() => setSetting("buddy", !buddy)}
           >
             <span />
@@ -356,14 +381,14 @@ function General() {
       </section>
       <Updates />
       <section className="section">
-        <h3>Setup</h3>
+        <h3>{t("Setup")}</h3>
         <div className="row">
           <div className="toggle-text">
-            <div className="toggle-label">Run the setup again</div>
-            <div className="toggle-note">Goes back through the first-run steps. Your chats stay.</div>
+            <div className="toggle-label">{t("Run the setup again")}</div>
+            <div className="toggle-note">{t("Goes back through the first-run steps. Your chats stay.")}</div>
           </div>
           <button className="btn small" onClick={() => setSetting("onboarded", false)}>
-            Start
+            {t("Start")}
           </button>
         </div>
       </section>
@@ -394,21 +419,22 @@ export function Settings() {
   useEffect(() => void pane.current?.scrollTo(0, 0), [tab]);
 
   if (!open) return null;
-  const page = PAGES[tab];
+  const all = pages();
+  const page = all[tab];
   return (
     <div className="scrim" onMouseDown={(e) => e.target === e.currentTarget && close()}>
-      <div className="settings" role="dialog" aria-label="Settings">
-        <nav className="settings-nav" aria-label="Settings pages">
-          <h2>Settings</h2>
-          {TABS.map((t) => (
-            <button key={t} className={t === tab ? "on" : ""} aria-current={t === tab ? "page" : undefined} title={PAGES[t].name} onClick={() => setTab(t)}>
-              {PAGES[t].icon}
-              <span>{PAGES[t].name}</span>
+      <div className="settings" role="dialog" aria-label={t("Settings")}>
+        <nav className="settings-nav" aria-label={t("Settings pages")}>
+          <h2>{t("Settings")}</h2>
+          {TABS.map((id) => (
+            <button key={id} className={id === tab ? "on" : ""} aria-current={id === tab ? "page" : undefined} title={all[id].name} onClick={() => setTab(id)}>
+              {all[id].icon}
+              <span>{all[id].name}</span>
             </button>
           ))}
         </nav>
         <div className="settings-pane" ref={pane}>
-          <button className="icon-btn settings-close" title="Close" onClick={close}>
+          <button className="icon-btn settings-close" title={t("Close")} onClick={close}>
             <IconX size={18} />
           </button>
           <div className="settings-page" key={tab}>

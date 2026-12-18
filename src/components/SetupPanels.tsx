@@ -7,6 +7,7 @@ import type { HarnessId, Machine, Offer } from "../types";
 import { runJob, tellJob, useAnyRunning, useJob } from "../lib/downloads";
 import { speak, stopSpeaking, useVoice } from "../lib/voice";
 import { IconCheck, IconCopy, IconDownload, IconPlay, IconStop } from "./icons";
+import { t } from "../i18n";
 
 /** Look the machine over again, e.g. after something was installed. */
 export async function refreshMachine(): Promise<Machine | null> {
@@ -83,7 +84,7 @@ function CopyLine({ text }: { text: string }) {
     <div className="copy-line">
       <code>{text}</code>
       <button
-        title="Copy"
+        title={t("Copy")}
         onClick={() => {
           void navigator.clipboard.writeText(text);
           setCopied(true);
@@ -120,14 +121,14 @@ function Installer({ tool, label, onDone }: { tool: "whisper" | "agent-desktop";
     <div className="installer">
       <button className="btn" onClick={() => void run()} disabled={running}>
         {running ? <span className="spinner" /> : <IconDownload size={15} />}
-        {running ? "Installing…" : label}
+        {running ? t("Installing…") : label}
       </button>
       {lines.length > 0 && (
         <pre className="install-log" ref={log}>
           {lines.join("\n")}
         </pre>
       )}
-      {error && <div className="field-error">{error}</div>}
+      {error && <div className="field-error">{t(error)}</div>}
     </div>
   );
 }
@@ -183,19 +184,21 @@ function ApiKey({ harness, company, bare }: { harness: HarnessId; company: strin
       {kept.set ? (
         <div className="api-key-line">
           <span className="hint">
-            {bare ? `${company}: your API key ending in ${kept.ending}.` : `Using your ${company} API key ending in ${kept.ending}, instead of its sign-in.`}
+            {bare
+              ? t("{company}: your API key ending in {ending}.", { company, ending: kept.ending })
+              : t("Using your {company} API key ending in {ending}, instead of its sign-in.", { company, ending: kept.ending })}
           </span>
           <button className="btn small" disabled={busy} onClick={() => run(() => check())}>
-            Check
+            {t("Check")}
           </button>
           <button className="btn small" disabled={busy} onClick={remove}>
-            Remove
+            {t("Remove")}
           </button>
         </div>
       ) : (
         <>
-          {!bare && <div className="hint">Or use an API key from {company}. What George does is then billed to that key.</div>}
-          {harness === "grok" && <div className="hint">Grok uses the key only while it isn't signed in: its own sign-in comes first.</div>}
+          {!bare && <div className="hint">{t("Or use an API key from {company}. What George does is then billed to that key.", { company })}</div>}
+          {harness === "grok" && <div className="hint">{t("Grok uses the key only while it isn't signed in: its own sign-in comes first.")}</div>}
           <form
             className="api-key-line"
             onSubmit={(e) => {
@@ -206,20 +209,20 @@ function ApiKey({ harness, company, bare }: { harness: HarnessId; company: strin
             <input
               className="field"
               type="password"
-              placeholder={`${company} API key`}
-              aria-label={`${company} API key`}
+              placeholder={t("{company} API key", { company })}
+              aria-label={t("{company} API key", { company })}
               spellCheck={false}
               autoComplete="off"
               value={typed}
               onChange={(e) => setTyped(e.target.value)}
             />
             <button className="btn small" type="submit" disabled={busy || !typed.trim()}>
-              {busy ? <span className="spinner" /> : null} Save
+              {busy ? <span className="spinner" /> : null} {t("Save")}
             </button>
           </form>
         </>
       )}
-      {said && <div className={said.ok ? "ok-line" : "field-error"}>{said.text}</div>}
+      {said && <div className={said.ok ? "ok-line" : "field-error"}>{t(said.text)}</div>}
     </div>
   );
 }
@@ -249,25 +252,25 @@ export function HarnessPanel() {
             disabled={!h.installed}
             onPick={() => setSetting("harness", h.id as HarnessId)}
             title={h.name}
-            note={h.installed ? h.version || h.path : `Not found on this ${COMPUTER}`}
-            right={<Badge ok={h.installed && !signedOut({ offers }, h.id)}>{!h.installed ? "Missing" : signedOut({ offers }, h.id) ? "Not signed in" : "Detected"}</Badge>}
+            note={h.installed ? h.version || h.path : t("Not found on this {computer}", { computer: COMPUTER })}
+            right={<Badge ok={h.installed && !signedOut({ offers }, h.id)}>{!h.installed ? t("Missing") : signedOut({ offers }, h.id) ? t("Not signed in") : t("Detected")}</Badge>}
           >
             {h.installed && signedOut({ offers }, h.id) && (
               <>
-                <div className="hint">Run this in Terminal and sign in, then check again:</div>
+                <div className="hint">{t("Run this in Terminal and sign in, then check again:")}</div>
                 <CopyLine text={h.sign_in} />
               </>
             )}
             {!h.installed && (
               <>
-                <div className="hint">Install it from Terminal, sign in, then check again:</div>
+                <div className="hint">{t("Install it from Terminal, sign in, then check again:")}</div>
                 <CopyLine text={h.install} />
               </>
             )}
             {h.installed && h.id in KEY_COMPANY && <ApiKey harness={h.id as HarnessId} company={KEY_COMPANY[h.id]} />}
             {h.installed && h.id === "opencode" && (
               <>
-                <div className="hint">OpenCode can use an API key from any of these. A key saved here is the same one that company's own agent uses.</div>
+                <div className="hint">{t("OpenCode can use an API key from any of these. A key saved here is the same one that company's own agent uses.")}</div>
                 {Object.entries(KEY_COMPANY).map(([id, company]) => (
                   <ApiKey key={id} harness={id as HarnessId} company={company} bare />
                 ))}
@@ -285,16 +288,19 @@ export function HarnessPanel() {
             void refreshMachine().finally(() => setChecking(false));
           }}
         >
-          {checking ? <span className="spinner" /> : null} Check again
+          {checking ? <span className="spinner" /> : null} {t("Check again")}
         </button>
       )}
-      {none && <div className="field-error">George needs at least one of these to answer.</div>}
-      <p className="hint">You can switch between them at any time from the top of the chat, even in the middle of a conversation.</p>
+      {none && <div className="field-error">{t("George needs at least one of these to answer.")}</div>}
+      <p className="hint">{t("You can switch between them at any time from the top of the chat, even in the middle of a conversation.")}</p>
       <Toggle
         on={settings.fullAccess}
         onChange={(on) => setSetting("fullAccess", on)}
-        label="Act without asking"
-        note={`Lets the agent run any command on this ${COMPUTER} with no confirmation. Off, it can read files and edit yours, and commands are refused: a card in the chat offers to turn this on when that gets in the way. George asks before sending, paying or deleting in apps, but an agent that can run commands could get around it, so turn this on only if you trust it with your ${COMPUTER}.`}
+        label={t("Act without asking")}
+        note={t(
+          "Lets the agent run any command on this {computer} with no confirmation. Off, it can read files and edit yours, and commands are refused: a card in the chat offers to turn this on when that gets in the way. George asks before sending, paying or deleting in apps, but an agent that can run commands could get around it, so turn this on only if you trust it with your {computer}.",
+          { computer: COMPUTER },
+        )}
       />
     </div>
   );
@@ -304,6 +310,7 @@ export function HarnessPanel() {
 
 type Permissions = { microphone: boolean; accessibility: boolean; screen: boolean };
 
+/** Name and reason, as English keys shown through t(). */
 const PERMISSIONS: Record<keyof Permissions, [string, string]> = {
   microphone: ["Microphone", "to hear you"],
   accessibility: ["Accessibility", "to click and type"],
@@ -340,17 +347,18 @@ function PermissionList({ of }: { of: (keyof Permissions)[] }) {
   return (
     <div className="perms">
       {of.map((which) => {
-        const [name, why] = PERMISSIONS[which];
+        const name = t(PERMISSIONS[which][0]);
+        const why = t(PERMISSIONS[which][1]);
         return (
           <div key={which} className="perm">
             <span className={"dot" + (allowed[which] ? " ok" : "")} />
             <span className="perm-name">{name}</span>
             <span className="perm-why">{why}</span>
             {allowed[which] ? (
-              <span className="perm-state">Allowed</span>
+              <span className="perm-state">{t("Allowed")}</span>
             ) : (
-              <button className="btn small" aria-label={`Allow ${name}`} onClick={() => ask(which)}>
-                Allow
+              <button className="btn small" aria-label={t("Allow {name}", { name })} onClick={() => ask(which)}>
+                {t("Allow")}
               </button>
             )}
           </div>
@@ -359,11 +367,11 @@ function PermissionList({ of }: { of: (keyof Permissions)[] }) {
       {missing && (
         <div className="hint">
           {WINDOWS
-            ? "Switch the microphone on for desktop apps in the Settings page that opens."
-            : "Agree when macOS asks, or switch George on in the System Settings page that opens. If it still says Allow here afterwards, quit George and open it again."}
+            ? t("Switch the microphone on for desktop apps in the Settings page that opens.")
+            : t("Agree when macOS asks, or switch George on in the System Settings page that opens. If it still says Allow here afterwards, quit George and open it again.")}
         </div>
       )}
-      {problem && <div className="hint">{problem}</div>}
+      {problem && <div className="hint">{t(problem)}</div>}
     </div>
   );
 }
@@ -416,39 +424,39 @@ function ModelRow({ id, recommended = false }: { id: string; recommended?: boole
         <span className="choice-text">
           <span className="choice-title">
             {model.name}
-            {recommended && !model.downloaded && <Badge ok>Recommended</Badge>}
+            {recommended && !model.downloaded && <Badge ok>{t("Recommended")}</Badge>}
           </span>
-          <span className="choice-note">{model.note}</span>
+          <span className="choice-note">{t(model.note)}</span>
         </span>
       </button>
       <div className="model-side">
         {running ? (
           <>
-            <div className="progress" aria-label={`Downloading, ${pct}%`}>
+            <div className="progress" aria-label={t("Downloading, {pct}%", { pct })}>
               <div style={{ width: `${pct}%` }} />
             </div>
             <span className="model-size">{pct}%</span>
-            <button className="icon-btn" title="Stop the download" onClick={() => void invoke("whisper_cancel_download")}>
+            <button className="icon-btn" title={t("Stop the download")} onClick={() => void invoke("whisper_cancel_download")}>
               <IconStop size={15} />
             </button>
           </>
         ) : model.downloaded ? (
           <>
-            <Badge ok>Ready</Badge>
+            <Badge ok>{t("Ready")}</Badge>
             <button
               className="link"
               onClick={() => void invoke("whisper_delete_model", { id }).then(() => void refreshMachine())}
             >
-              Remove
+              {t("Remove")}
             </button>
           </>
         ) : (
-          <button className={"btn small" + (recommended ? " primary" : "")} disabled={another} title={another ? "Another model is downloading" : undefined} onClick={() => void download()}>
+          <button className={"btn small" + (recommended ? " primary" : "")} disabled={another} title={another ? t("Another model is downloading") : undefined} onClick={() => void download()}>
             <IconDownload size={14} /> {mb(model.bytes)}
           </button>
         )}
       </div>
-      {error && <div className="field-error wide">{error}</div>}
+      {error && <div className="field-error wide">{t(error)}</div>}
     </div>
   );
 }
@@ -462,22 +470,23 @@ function HowToTalk() {
   const problem = useEar((s) => s.problem);
   return (
     <div className="choices side-by-side">
-      <Choice chosen={!handsFree} onPick={() => setSetting("handsFree", false)} title="Hold a key" note="George listens only while the talk key is down." />
+      <Choice chosen={!handsFree} onPick={() => setSetting("handsFree", false)} title={t("Hold a key")} note={t("George listens only while the talk key is down.")} />
       <Choice
         chosen={handsFree}
         disabled={!!why && !handsFree}
         onPick={() => setSetting("handsFree", true)}
-        title="Say “Hey George”"
-        note={why || "Then just talk, also while he works or answers. After twenty quiet seconds, or “thanks, that's all”, he waits for his name again."}
+        title={t("Say “Hey George”")}
+        note={why ? t(why) : t("Then just talk, also while he works or answers. After twenty quiet seconds, or “thanks, that's all”, he waits for his name again.")}
       >
         {handsFree && (
           <div className="hint">
-            The microphone stays on, and {COMPUTER === "PC" ? "Windows" : "macOS"} shows that it does. What's heard is written down on this {COMPUTER}, and
-            anything not meant for George is forgotten at once. Once he's awake, whatever he hears is a request, from anyone in the room. Headphones keep him from
-            hearing himself. The talk key still works.
+            {t(
+              "The microphone stays on, and {system} shows that it does. What's heard is written down on this {computer}, and anything not meant for George is forgotten at once. Once he's awake, whatever he hears is a request, from anyone in the room. Headphones keep him from hearing himself. The talk key still works.",
+              { system: COMPUTER === "PC" ? "Windows" : "macOS", computer: COMPUTER },
+            )}
           </div>
         )}
-        {handsFree && problem && <div className="field-error">{problem}</div>}
+        {handsFree && problem && <div className="field-error">{t(problem)}</div>}
       </Choice>
     </div>
   );
@@ -501,34 +510,37 @@ export function ListenPanel({ few = false }: { few?: boolean }) {
         <Choice
           chosen={local}
           onPick={() => setSetting("stt", "local")}
-          title={`On this ${COMPUTER}`}
-          note="Whisper runs locally. Private, free, and works offline."
-          right={<Badge ok>Recommended</Badge>}
+          title={t("On this {computer}", { computer: COMPUTER })}
+          note={t("Whisper runs locally. Private, free, and works offline.")}
+          right={<Badge ok>{t("Recommended")}</Badge>}
         >
           {local && (
             <>
               {!machine?.whisper_server ? (
                 <div className="need">
                   <div className="hint">
-                    Local transcription runs on whisper.cpp, which isn't installed yet.
-                    {machine?.homebrew ? "" : " It installs with Homebrew, which is missing too: get it from brew.sh first."}
+                    {t("Local transcription runs on whisper.cpp, which isn't installed yet.")}
+                    {machine?.homebrew ? "" : " " + t("It installs with Homebrew, which is missing too: get it from brew.sh first.")}
                   </div>
                   {machine?.homebrew ? (
-                    <Installer tool="whisper" label="Install whisper.cpp" onDone={() => {}} />
+                    <Installer tool="whisper" label={t("Install {tool}", { tool: "whisper.cpp" })} onDone={() => {}} />
                   ) : (
                     <button className="btn subtle" onClick={() => void refreshMachine()}>
-                      Check again
+                      {t("Check again")}
                     </button>
                   )}
                 </div>
               ) : (
                 <div className="hint ok-line">
-                  <IconCheck size={14} /> whisper.cpp is installed
+                  <IconCheck size={14} /> {t("{tool} is installed", { tool: "whisper.cpp" })}
                 </div>
               )}
               {few && !machine?.models.some((m) => m.downloaded && FIRST_MODELS.includes(m.id)) && (
                 <div className="hint">
-                  Download the recommended model to talk to George. It turns your voice into text right here on this {COMPUTER}, so nothing you say is sent anywhere.
+                  {t(
+                    "Download the recommended model to talk to George. It turns your voice into text right here on this {computer}, so nothing you say is sent anywhere.",
+                    { computer: COMPUTER },
+                  )}
                 </div>
               )}
               <div className="models">
@@ -542,14 +554,15 @@ export function ListenPanel({ few = false }: { few?: boolean }) {
         <Choice
           chosen={settings.stt === "gemini"}
           onPick={() => setSetting("stt", "gemini")}
-          title="In the cloud"
-          note="Google Gemini transcribes your recordings. Nothing to download; needs an API key."
+          title={t("In the cloud")}
+          note={t("Google Gemini transcribes your recordings. Nothing to download; needs an API key.")}
         >
           {settings.stt === "gemini" && (
             <input
               className="field"
               type="password"
-              placeholder="Gemini API key"
+              placeholder={t("{company} API key", { company: "Gemini" })}
+              aria-label={t("{company} API key", { company: "Gemini" })}
               spellCheck={false}
               autoComplete="off"
               value={settings.geminiKey}
@@ -557,15 +570,16 @@ export function ListenPanel({ few = false }: { few?: boolean }) {
             />
           )}
         </Choice>
-        <Choice chosen={settings.stt === "off"} onPick={() => setSetting("stt", "off")} title="No voice input" note="Type only. You can turn this on later." />
+        <Choice chosen={settings.stt === "off"} onPick={() => setSetting("stt", "off")} title={t("No voice input")} note={t("Type only. You can turn this on later.")} />
       </div>
       {local && (
         <label className="select-row">
-          <span>Language you speak</span>
+          <span>{t("Language you speak")}</span>
           <select value={settings.language} onChange={(e) => setSetting("language", e.target.value)}>
             {LANGUAGES.map(([code, name]) => (
               <option key={code} value={code}>
-                {name}
+                {/* Languages are named in themselves; only "auto" is George's own words. */}
+                {code === "auto" ? t(name) : name}
               </option>
             ))}
           </select>
@@ -626,26 +640,30 @@ function BlueRow({ onChange }: { onChange: () => void }) {
         <span className="choice-text">
           <span className="choice-title">BlueTTS</span>
           <span className="choice-note">
-            {status.cannot || (running ? `${what || "Downloading"}… You can close this, it goes on.` : "Four voices that speak Hebrew, English, Spanish, Italian and German, offline on this computer.")}
+            {status.cannot
+              ? t(status.cannot)
+              : running
+                ? t("{what}… You can close this, it goes on.", { what: t(what || "Downloading") })
+                : t("Four voices that speak Hebrew, English, Spanish, Italian and German, offline on this computer.")}
           </span>
         </span>
       </div>
       <div className="model-side">
         {running ? (
           <>
-            <div className="progress" aria-label={`${what || "Downloading"}, ${pct}%`}>
+            <div className="progress" aria-label={t("{what}, {pct}%", { what: t(what || "Downloading"), pct })}>
               <div style={{ width: `${pct}%` }} />
             </div>
             <span className="model-size">{pct}%</span>
-            <button className="icon-btn" title="Stop the download" onClick={() => void invoke("blue_cancel")}>
+            <button className="icon-btn" title={t("Stop the download")} onClick={() => void invoke("blue_cancel")}>
               <IconStop size={15} />
             </button>
           </>
         ) : status.installed ? (
           <>
-            <Badge ok>Ready</Badge>
+            <Badge ok>{t("Ready")}</Badge>
             <button className="link" onClick={() => void remove()}>
-              Remove
+              {t("Remove")}
             </button>
           </>
         ) : (
@@ -656,7 +674,7 @@ function BlueRow({ onChange }: { onChange: () => void }) {
           )
         )}
       </div>
-      {error && <div className="field-error wide">{error}</div>}
+      {error && <div className="field-error wide">{t(error)}</div>}
     </div>
   );
 }
@@ -688,9 +706,9 @@ export function SpeakPanel() {
   return (
     <div className="panel">
       <div className="choices">
-        <Choice chosen={!settings.voice} onPick={() => setSetting("voice", "")} title="No voice" note="Answers stay in writing." />
+        <Choice chosen={!settings.voice} onPick={() => setSetting("voice", "")} title={t("No voice")} note={t("Answers stay in writing.")} />
       </div>
-      <div className="list-label">BlueTTS · natural voices</div>
+      <div className="list-label">{t("BlueTTS · natural voices")}</div>
       <div className="models">
         <BlueRow onChange={() => void invoke<string[]>("blue_voices").then(setBlue).catch(() => {})} />
       </div>
@@ -704,9 +722,9 @@ export function SpeakPanel() {
                   <button className="voice-pick" onClick={() => setSetting("voice", id)}>
                     <span className="choice-radio">{settings.voice === id && <IconCheck size={13} />}</span>
                     <span className="choice-title">{name[0].toUpperCase() + name.slice(1)}</span>
-                    <span className="voice-locale">Hebrew, English and more</span>
+                    <span className="voice-locale">{t("Hebrew, English and more")}</span>
                   </button>
-                  <button className="icon-btn" title="Listen" onClick={() => preview(id, "he_IL")}>
+                  <button className="icon-btn" title={t("Listen")} onClick={() => preview(id, "he_IL")}>
                     {speaking === `preview:${id}` ? <IconStop size={15} /> : <IconPlay size={15} />}
                   </button>
                 </div>
@@ -715,7 +733,7 @@ export function SpeakPanel() {
           </div>
         </>
       )}
-      <div className="list-label">Voices of your {COMPUTER}</div>
+      <div className="list-label">{t("Voices of your {computer}", { computer: COMPUTER })}</div>
       <div className="voice-list">
         {shown.map(([name, locale]) => (
           <div key={name + locale} className={"voice" + (settings.voice === name ? " chosen" : "")}>
@@ -724,7 +742,7 @@ export function SpeakPanel() {
               <span className="choice-title">{name}</span>
               <span className="voice-locale">{locale.replace("_", "-")}</span>
             </button>
-            <button className="icon-btn" title="Listen" onClick={() => preview(name, locale)}>
+            <button className="icon-btn" title={t("Listen")} onClick={() => preview(name, locale)}>
               {speaking === `preview:${name}` ? <IconStop size={15} /> : <IconPlay size={15} />}
             </button>
           </div>
@@ -732,20 +750,20 @@ export function SpeakPanel() {
       </div>
       {!all && close.length > 0 && close.length < voices.length && (
         <button className="link" onClick={() => setAll(true)}>
-          Show all {voices.length} voices
+          {t("Show all {n} voices", { n: voices.length })}
         </button>
       )}
       <p className="hint">
         {WINDOWS
-          ? "These are the voices Windows has. More languages can be added in its Settings, under Time & language, Speech."
-          : "These are your Mac's voices. Better-sounding ones can be added in System Settings → Accessibility → Spoken Content → System Voice → Manage Voices."}
+          ? t("These are the voices Windows has. More languages can be added in its Settings, under Time & language, Speech.")
+          : t("These are your Mac's voices. Better-sounding ones can be added in System Settings → Accessibility → Spoken Content → System Voice → Manage Voices.")}
       </p>
       {settings.voice && (
         <Toggle
           on={settings.autoSpeak}
           onChange={(on) => setSetting("autoSpeak", on)}
-          label="Read answers aloud"
-          note="Off, an answer is read only when you press the speaker under it."
+          label={t("Read answers aloud")}
+          note={t("Off, an answer is read only when you press the speaker under it.")}
         />
       )}
     </div>
@@ -765,8 +783,11 @@ export function DesktopPanel() {
       <Toggle
         on={settings.desktop}
         onChange={(on) => setSetting("desktop", on)}
-        label="Let George work on the screen"
-        note={`It looks at your whole screen, and clicks and types for you when you ask, with the same model as the rest of the chat. While it works, pictures of the screen go to ${company} (you're using ${HARNESS_NAMES[settings.harness]}), so close what you don't want seen. Move the mouse and it waits; press Escape twice and it stops.`}
+        label={t("Let George work on the screen")}
+        note={t(
+          "It looks at your whole screen, and clicks and types for you when you ask, with the same model as the rest of the chat. While it works, pictures of the screen go to {company} (you're using {agent}), so close what you don't want seen. Move the mouse and it waits; press Escape twice and it stops.",
+          { company, agent: HARNESS_NAMES[settings.harness] },
+        )}
       />
       <PermissionList of={settings.desktop && !WINDOWS ? ["microphone", "accessibility", "screen"] : ["microphone"]} />
       {settings.desktop && (
@@ -775,18 +796,18 @@ export function DesktopPanel() {
             <div className="status-head">
               <div>
                 <div className="choice-title">agent-desktop</div>
-                <div className="choice-note">{machine?.agent_desktop || "Optional. Finds open browser tabs and named buttons without a picture, and lets the agent finish a job inside an app."}</div>
+                <div className="choice-note">{machine?.agent_desktop || t("Optional. Finds open browser tabs and named buttons without a picture, and lets the agent finish a job inside an app.")}</div>
               </div>
-              <Badge ok={!!machine?.agent_desktop}>{machine?.agent_desktop ? "Detected" : "Missing"}</Badge>
+              <Badge ok={!!machine?.agent_desktop}>{machine?.agent_desktop ? t("Detected") : t("Missing")}</Badge>
             </div>
             {machine && !machine.agent_desktop &&
               (machine.npm ? (
-                <Installer tool="agent-desktop" label="Install agent-desktop" onDone={() => {}} />
+                <Installer tool="agent-desktop" label={t("Install {tool}", { tool: "agent-desktop" })} onDone={() => {}} />
               ) : (
                 <>
-                  <div className="hint">It installs with npm, which isn't on this {COMPUTER}. Install Node.js from nodejs.org, then check again.</div>
+                  <div className="hint">{t("It installs with npm, which isn't on this {computer}. Install Node.js from nodejs.org, then check again.", { computer: COMPUTER })}</div>
                   <button className="btn subtle" onClick={() => void refreshMachine()}>
-                    Check again
+                    {t("Check again")}
                   </button>
                 </>
               ))}

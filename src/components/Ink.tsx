@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
+import { t } from "../i18n";
 
 type Place = [number, number];
 interface Style {
@@ -274,7 +275,7 @@ export function Ink() {
       )}
       {shown && (
         <button className="ink-clear" ref={button} onClick={() => void invoke("ink_erase")}>
-          Clear drawings
+          {t("Clear drawings")}
         </button>
       )}
     </div>

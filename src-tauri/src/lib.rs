@@ -166,11 +166,39 @@ pub fn sound_main(what: &str, args: &[String]) -> i32 {
     done.map_or_else(|e| { note(&format!("{what}: {e}")); 1 }, |()| 0)
 }
 
+/// The tray menu's words, in English and in Hebrew.
+#[cfg_attr(not(windows), allow(dead_code))]
+const TRAY_OPEN: [&str; 2] = ["Open George", "פתיחת ג׳ורג׳"];
+#[cfg_attr(not(windows), allow(dead_code))]
+const TRAY_QUIT: [&str; 2] = ["Quit George", "יציאה מג׳ורג׳"];
+
+/// The tray menu's items, kept so their words can follow the language George is shown in.
+#[cfg(windows)]
+struct TrayItems {
+    open: tauri::menu::MenuItem<tauri::Wry>,
+    quit: tauri::menu::MenuItem<tauri::Wry>,
+}
+
+/// Say the tray menu in Hebrew or in English. Only Windows has a tray menu.
+#[tauri::command]
+fn set_tray_language(app: AppHandle, hebrew: bool) -> Result<(), String> {
+    let at = usize::from(hebrew);
+    #[cfg(windows)]
+    if let Some(items) = app.try_state::<TrayItems>() {
+        items.open.set_text(TRAY_OPEN[at]).map_err(|e| e.to_string())?;
+        items.quit.set_text(TRAY_QUIT[at]).map_err(|e| e.to_string())?;
+    }
+    #[cfg(not(windows))]
+    let _ = (app, at);
+    Ok(())
+}
+
 /// Windows has no Dock to find George in once its window is put away.
 #[cfg(windows)]
 fn put_in_tray(app: &tauri::App) -> tauri::Result<()> {
     use tauri::menu::{Menu, MenuItem};
-    let (open, quit) = (MenuItem::with_id(app, "open", "Open George", true, None::<&str>)?, MenuItem::with_id(app, "quit", "Quit George", true, None::<&str>)?);
+    let (open, quit) = (MenuItem::with_id(app, "open", TRAY_OPEN[0], true, None::<&str>)?, MenuItem::with_id(app, "quit", TRAY_QUIT[0], true, None::<&str>)?);
+    app.manage(TrayItems { open: open.clone(), quit: quit.clone() });
     let mut tray = tauri::tray::TrayIconBuilder::new()
         .tooltip("George")
         .menu(&Menu::with_items(app, &[&open, &quit])?)
@@ -219,6 +247,7 @@ pub fn run() {
         .manage(bar::BarPlace::default())
         .invoke_handler(tauri::generate_handler![
             show_window,
+            set_tray_language,
             tts::chime,
             local::front_context,
             buddy::buddy_enabled,

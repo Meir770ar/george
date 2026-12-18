@@ -4,6 +4,7 @@ import { emit, listen } from "@tauri-apps/api/event";
 import type { BarState } from "../lib/bar";
 import { IconSpeaker, IconStop, IconX } from "./icons";
 import { Listening } from "./Listening";
+import { t } from "../i18n";
 
 /** How long an answer stays up after it's finished. */
 const LINGER_MS = 9000;
@@ -91,14 +92,14 @@ export function Bar() {
 
   // The question comes in the user's language, so its buttons do too.
   const hebrew = /[\u05d0-\u05ea]/.test(state?.text ?? "");
-  const text = waiting ? LABELS.listening : state ? state.text || LABELS[state.phase] : "";
+  const text = waiting ? t(LABELS.listening) : state ? state.text || t(LABELS[state.phase]) : "";
   const words = text.split(/(\s+)/);
   // Himself rather than the word for it, while he hears and then writes down.
   const ears = waiting || phase === "listening" || phase === "transcribing";
   return (
     <div className={"bar" + (waiting ? " listening" : state ? ` ${state.phase}` : "") + (busy ? " busy" : "") + (ears ? " ears" : "")} ref={box} data-tauri-drag-region>
       {!ears && <span className="bar-dot" data-tauri-drag-region />}
-      <button className="bar-text" dir="auto" title="Open George" onClick={() => void emit("bar:action", "open")}>
+      <button className="bar-text" dir="auto" title={t("Open George")} onClick={() => void emit("bar:action", "open")}>
         {/* Keyed by the answer, so new words fade in and the ones already there stay put. */}
         {ears ? (
           <Listening size={38} hearing={phase !== "transcribing" || waiting} />
@@ -114,45 +115,45 @@ export function Bar() {
       </button>
       {phase === "confirm" && state?.confirm ? (
         <span className="bar-confirm">
-          <button className="bar-no" title="Don't do it" onClick={() => void emit("bar:action", `confirm-no:${state.confirm!.id}`)}>
+          <button className="bar-no" title={t("Don't do it")} onClick={() => void emit("bar:action", `confirm-no:${state.confirm!.id}`)}>
             {state.confirm.strict ? (
               <>
-                {hebrew ? "לא" : "No"} <Countdown until={state.confirm.until} />
+                {hebrew ? "לא" : t("No")} <Countdown until={state.confirm.until} />
               </>
             ) : (
-              hebrew ? "ביטול" : "Cancel"
+              hebrew ? "ביטול" : t("Cancel")
             )}
           </button>
           <button
             className={"bar-yes" + (state.confirm.strict ? " strict" : "")}
-            title={state.confirm.strict ? "Only happens if you press this" : "Goes by itself when the time is up"}
+            title={state.confirm.strict ? t("Only happens if you press this") : t("Goes by itself when the time is up")}
             onClick={() => void emit("bar:action", `confirm-yes:${state.confirm!.id}`)}
           >
             {state.confirm.strict ? (
-              hebrew ? "כן, תמשיך" : "Yes, go on"
+              hebrew ? "כן, תמשיך" : t("Yes, go on")
             ) : (
               <>
-                {hebrew ? "שליחה" : "Send"} <Countdown until={state.confirm.until} />
+                {hebrew ? "שליחה" : t("Send")} <Countdown until={state.confirm.until} />
               </>
             )}
             {state.confirm.enter && <kbd className="bar-key" aria-label="Return">⏎</kbd>}
           </button>
         </span>
       ) : phase === "recording" ? (
-        <button className="bar-btn rec-stop" title="Done: give it to George" onClick={() => void emit("bar:action", "record-stop")}>
+        <button className="bar-btn rec-stop" title={t("Done: give it to George")} onClick={() => void emit("bar:action", "record-stop")}>
           <IconStop size={22} />
         </button>
       ) : (
         <>
           {!ears && <button
             className={"bar-btn" + (state?.muted ? " off" : "")}
-            title={state?.muted ? "Read answers aloud" : "Don't read answers aloud"}
+            title={state?.muted ? t("Read answers aloud") : t("Don't read answers aloud")}
             aria-pressed={!!state?.muted}
             onClick={() => void emit("bar:action", "mute")}
           >
             <IconSpeaker size={15} />
           </button>}
-          <button className="bar-btn" title="Stop and close" onClick={() => void emit("bar:action", "close")}>
+          <button className="bar-btn" title={t("Stop and close")} onClick={() => void emit("bar:action", "close")}>
             <IconX size={15} />
           </button>
         </>

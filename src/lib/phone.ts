@@ -1,4 +1,5 @@
 import { invoke } from "@tauri-apps/api/core";
+import { t } from "../i18n";
 import { COMPUTER } from "./system";
 import { listen } from "@tauri-apps/api/event";
 import { create } from "zustand";
@@ -183,7 +184,7 @@ async function answer(request: PhoneRequest): Promise<void> {
     try {
       text = (await transcribeNow(request.wav)).trim();
     } catch (e) {
-      return void reply(String(e));
+      return void reply(t(String(e)));
     }
     void tell({ t: "heard", id: request.id, text });
   }
@@ -194,7 +195,7 @@ async function answer(request: PhoneRequest): Promise<void> {
   const chat = known ? request.chat! : request.chat === "new" ? makeId() : chatOf(device);
   usedLast.set(device, chat);
   if (target === "phone" && !installedHarnesses(st.machine).includes(st.settings.harness)) {
-    return void reply(`George on the ${COMPUTER} has no agent to work with. Open its Settings, Assistant.`);
+    return void reply(t("George on the {computer} has no agent to work with. Open its Settings, Assistant.", { computer: COMPUTER }));
   }
   if (!st.conversations.some((c) => c.id === chat)) {
     const open = st.activeId;
@@ -217,7 +218,7 @@ async function answer(request: PhoneRequest): Promise<void> {
   begunThere.delete(chat);
   await invoke("phone_asking", { device: null }).catch(() => {});
   const last = useStore.getState().conversations.find((c) => c.id === chat)?.messages.slice(-1)[0];
-  void reply((last && (messageText(last) || last.error)) || "");
+  void reply((last && (messageText(last) || (last.error ? t(last.error) : ""))) || "");
   void tell({ t: "status", phase: "idle", text: "" });
 }
 
