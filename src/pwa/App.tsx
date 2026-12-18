@@ -489,7 +489,7 @@ function Talk({ unpaired }: { unpaired: () => void }) {
           </svg>
         </button>
         <div className="title">
-          <span>{chat?.title || "New chat"}</span>
+          <span dir="auto">{chat?.title || "New chat"}</span>
           <small className={state}>{state === "connected" ? mac || "Connected" : state === "connecting" ? "Connecting…" : why || "Not connected"}</small>
         </div>
         <button className="icon" aria-label="New chat" onClick={() => openChat(null)}>
@@ -516,15 +516,15 @@ function Talk({ unpaired }: { unpaired: () => void }) {
         )}
         {chat?.messages.map((m) => (
           <div key={m.id} className={"bubble " + m.who}>
-            {m.text && <div className="text">{m.text}</div>}
+            {m.text && <div className="text" dir="auto">{m.text}</div>}
             {m.who === "george" && m.steps > 0 && <div className="steps">{m.steps === 1 ? "1 step" : `${m.steps} steps`}</div>}
-            {m.error && <div className="error">{m.error}</div>}
+            {m.error && <div className="error" dir="auto">{m.error}</div>}
           </div>
         ))}
         {busy && (
           <div className="working">
             <span className="dots" />
-            {doing || (status.phase === "working" ? "Working…" : "Thinking…")}
+            <span dir="auto">{doing || (status.phase === "working" ? "Working…" : "Thinking…")}</span>
           </div>
         )}
       </main>
@@ -626,7 +626,7 @@ function Talk({ unpaired }: { unpaired: () => void }) {
       {question && (
         <div className="sheet" role="alertdialog" aria-label="George asks">
           <p className="ask">Go ahead?</p>
-          <p className="what">{question.what}</p>
+          <p className="what" dir="auto">{question.what}</p>
           <div className="row">
             <button onClick={() => answerQuestion(false)}>No</button>
             <button className="primary" onClick={() => answerQuestion(true)}>
@@ -645,11 +645,11 @@ function Talk({ unpaired }: { unpaired: () => void }) {
             <div className="chat-list">
               {chats.map((c) => (
                 <button key={c.id} className={"chat-item" + (c.id === chatId.current ? " on" : "")} onClick={() => openChat(c.id)}>
-                  <span className="name">
+                  <span className="name" dir="auto">
                     {c.busy && <span className="busy" />}
                     {c.title || "Chat"}
                   </span>
-                  <span className="last">{c.last}</span>
+                  <span className="last" dir="auto">{c.last}</span>
                 </button>
               ))}
             </div>
@@ -687,7 +687,7 @@ function Talk({ unpaired }: { unpaired: () => void }) {
           <span className="floating-george">
             <George size={30} alive />
           </span>
-          <span className="floating-text">
+          <span className="floating-text" dir="auto">
             {busy ? doing || (heardWords ? `“${heardWords}”` : "Thinking…") : answerWords || (heardWords ? `“${heardWords}”` : "Listening…")}
           </span>
         </div>
